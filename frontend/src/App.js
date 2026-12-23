@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import DashboardLayout from './layouts/DashboardLayout';
@@ -14,6 +14,7 @@ import Contacts from './pages/Contacts';
 import Campaigns from './pages/Campaigns';
 import Templates from './pages/Templates';
 import Users from './pages/Users';
+import UserAccess from './pages/UserAccess';
 import Companies from './pages/Companies';
 import Recharge from './pages/Recharge';
 import Transactions from './pages/Transactions';
@@ -39,12 +40,15 @@ import SmsReports from './pages/sms/SmsReports';
 
 // BulkMail pages
 import BmDashboard from './pages/bulkmail/BmDashboard';
-import BmSendEmail from './pages/bulkmail/BmSendEmail';
+import BmQuickSend from './pages/bulkmail/BmQuickSend';
+import BmGroupSend from './pages/bulkmail/BmGroupSend';
+import BmRoundRobinSend from './pages/bulkmail/BmRoundRobinSend';
 import BmCampaigns from './pages/bulkmail/BmCampaigns';
 import BmTemplates from './pages/bulkmail/BmTemplates';
 import BmTemplateForm from './pages/bulkmail/BmTemplateForm';
 import BmSenders from './pages/bulkmail/BmSenders';
 import BmSmtp from './pages/bulkmail/BmSmtp';
+import BmSmtpAssign from './pages/bulkmail/BmSmtpAssign';
 import BmContacts from './pages/bulkmail/BmContacts';
 import BmContactGroups from './pages/bulkmail/BmContactGroups';
 import BmUsers from './pages/bulkmail/BmUsers';
@@ -73,11 +77,8 @@ const PrivateRoute = ({ children, roles }) => {
 
 const PublicRoute = ({ children }) => {
   const { user, loading, activeService } = useAuth();
-  const location = useLocation();
   if (loading) return null;
-  // Switching to a service with no cached session routes here with fromSwitcher,
-  // even while another service's session is still active — let that through.
-  if (user && !location.state?.fromSwitcher) return <Navigate to={SERVICE_DASHBOARD[activeService] || '/dashboard'} />;
+  if (user) return <Navigate to={SERVICE_DASHBOARD[activeService] || '/dashboard'} />;
   return children;
 };
 
@@ -113,6 +114,9 @@ function App() {
             } />
             <Route path="users" element={
               <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><Users /></PrivateRoute>
+            } />
+            <Route path="portal-access" element={
+              <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><UserAccess /></PrivateRoute>
             } />
             <Route path="companies" element={
               <PrivateRoute roles={['super_admin']}><Companies /></PrivateRoute>
@@ -154,7 +158,9 @@ function App() {
 
             {/* BulkMail Routes */}
             <Route path="bulkmail/dashboard" element={<BmDashboard />} />
-            <Route path="bulkmail/send" element={<BmSendEmail />} />
+            <Route path="bulkmail/send/quick" element={<BmQuickSend />} />
+            <Route path="bulkmail/send/group" element={<BmGroupSend />} />
+            <Route path="bulkmail/send/round-robin" element={<BmRoundRobinSend />} />
             <Route path="bulkmail/campaigns" element={<BmCampaigns />} />
             <Route path="bulkmail/templates" element={
               <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><BmTemplates /></PrivateRoute>
@@ -170,6 +176,9 @@ function App() {
             } />
             <Route path="bulkmail/smtp" element={
               <PrivateRoute roles={['super_admin', 'admin']}><BmSmtp /></PrivateRoute>
+            } />
+            <Route path="bulkmail/smtp-assign" element={
+              <PrivateRoute roles={['super_admin', 'admin']}><BmSmtpAssign /></PrivateRoute>
             } />
             <Route path="bulkmail/contacts" element={<BmContacts />} />
             <Route path="bulkmail/contact-groups" element={<BmContactGroups />} />

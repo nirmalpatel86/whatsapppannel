@@ -8,7 +8,7 @@ import {
   FiLogOut, FiMenu, FiFileText, FiBriefcase, FiCreditCard, FiList,
   FiFolder, FiSearch, FiMail, FiSettings, FiKey, FiBarChart2,
   FiServer, FiHash, FiNavigation, FiGrid, FiUserCheck, FiCornerUpLeft,
-  FiChevronDown, FiCheck, FiUser
+  FiChevronDown, FiCheck, FiUser, FiShare2, FiBell, FiX, FiZap, FiRefreshCw
 } from 'react-icons/fi';
 
 const SWITCHER_SERVICES = [
@@ -48,6 +48,7 @@ const getNavItems = (service) => {
       { to: '/sms/groups', icon: FiFolder, label: 'Groups' },
       { to: '/sms/reports', icon: FiBarChart2, label: 'Reports' },
       { to: '/sms/users', icon: FiUsers, label: 'Users', roles: ['super_admin', 'admin', 'reseller'] },
+      { to: '/portal-access', icon: FiUserCheck, label: 'Portal Access', roles: ['super_admin', 'admin', 'reseller'] },
       { to: '/sms/companies', icon: FiBriefcase, label: 'Companies', roles: ['super_admin'] },
       { to: '/sms/recharge', icon: FiCreditCard, label: 'Recharge', roles: ['super_admin', 'admin', 'reseller'] },
       { to: '/sms/transactions', icon: FiList, label: 'Transactions' },
@@ -57,15 +58,19 @@ const getNavItems = (service) => {
   if (service === 'bulkmail') {
     return [
       { to: '/bulkmail/dashboard', icon: FiHome, label: 'Dashboard' },
-      { to: '/bulkmail/send', icon: FiSend, label: 'Send Email' },
+      { to: '/bulkmail/send/quick', icon: FiZap, label: 'Quick Send' },
+      { to: '/bulkmail/send/group', icon: FiUsers, label: 'Group Send' },
+      { to: '/bulkmail/send/round-robin', icon: FiRefreshCw, label: 'Round Robin' },
       { to: '/bulkmail/campaigns', icon: FiNavigation, label: 'Campaigns' },
       { to: '/bulkmail/templates', icon: FiFileText, label: 'Templates', roles: ['super_admin', 'admin', 'reseller'] },
       { to: '/bulkmail/senders', icon: FiMail, label: 'Senders', roles: ['super_admin', 'admin', 'reseller'] },
       { to: '/bulkmail/smtp', icon: FiServer, label: 'SMTP Servers', roles: ['super_admin', 'admin'] },
+      { to: '/bulkmail/smtp-assign', icon: FiShare2, label: 'SMTP Assign', roles: ['super_admin', 'admin'] },
       { to: '/bulkmail/contacts', icon: FiUsers, label: 'Contacts' },
       { to: '/bulkmail/contact-groups', icon: FiFolder, label: 'Contact Groups' },
       { to: '/bulkmail/reports', icon: FiBarChart2, label: 'Reports' },
       { to: '/bulkmail/users', icon: FiUsers, label: 'Users', roles: ['super_admin', 'admin', 'reseller'] },
+      { to: '/portal-access', icon: FiUserCheck, label: 'Portal Access', roles: ['super_admin', 'admin', 'reseller'] },
       { to: '/bulkmail/companies', icon: FiBriefcase, label: 'Companies', roles: ['super_admin'] },
       { to: '/bulkmail/recharge', icon: FiCreditCard, label: 'Recharge', roles: ['super_admin', 'admin', 'reseller'] },
       { to: '/bulkmail/transactions', icon: FiList, label: 'Transactions' },
@@ -83,6 +88,7 @@ const getNavItems = (service) => {
     { to: '/campaigns', icon: FiSend, label: 'Campaigns' },
     { to: '/templates', icon: FiFileText, label: 'Templates', roles: ['super_admin', 'admin', 'reseller'] },
     { to: '/users', icon: FiUsers, label: 'Users', roles: ['super_admin', 'admin', 'reseller'] },
+    { to: '/portal-access', icon: FiUserCheck, label: 'Portal Access', roles: ['super_admin', 'admin', 'reseller'] },
     { to: '/companies', icon: FiBriefcase, label: 'Companies', roles: ['super_admin'] },
     { to: '/recharge', icon: FiCreditCard, label: 'Recharge', roles: ['super_admin', 'admin', 'reseller'] },
     { to: '/transactions', icon: FiList, label: 'Transactions' },
@@ -98,7 +104,7 @@ const SERVICE_DASHBOARD = {
 };
 
 const DashboardLayout = () => {
-  const { user, logout, activeService, isImpersonating, stopImpersonation, switchService, cachedServices } = useAuth();
+  const { user, logout, activeService, isImpersonating, stopImpersonation, switchService, accessiblePortals } = useAuth();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [walletBalance, setWalletBalance] = useState(null);
@@ -106,8 +112,13 @@ const DashboardLayout = () => {
   const [switching, setSwitching] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [accessRequests, setAccessRequests] = useState([]);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [resolvingId, setResolvingId] = useState(null);
   const switcherRef = useRef(null);
   const userMenuRef = useRef(null);
+  const notifRef = useRef(null);
+  const canReviewAccess = ['super_admin', 'admin'].includes(user?.role);
 
   const accentColor = SERVICE_COLORS[activeService] || '#e8b931';
 
@@ -115,6 +126,7 @@ const DashboardLayout = () => {
     const handleOutsideClick = (e) => {
       if (switcherRef.current && !switcherRef.current.contains(e.target)) setSwitcherOpen(false);
       if (userMenuRef.current && !userMenuRef.current.contains(e.target)) setUserMenuOpen(false);
+      if (notifRef.current && !notifRef.current.contains(e.target)) setNotifOpen(false);
     };
     document.addEventListener('mousedown', handleOutsideClick);
     return () => document.removeEventListener('mousedown', handleOutsideClick);
@@ -129,6 +141,30 @@ const DashboardLayout = () => {
     const interval = setInterval(fetchBalance, 30000);
     return () => clearInterval(interval);
   }, [activeService]);
+
+  useEffect(() => {
+    if (!canReviewAccess) return;
+    const fetchRequests = () => {
+      api.get('/core-admin/access-requests').then(res => setAccessRequests(res.data.requests || [])).catch(() => {});
+    };
+    fetchRequests();
+    const interval = setInterval(fetchRequests, 30000);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canReviewAccess]);
+
+  const handleResolveRequest = async (id, action) => {
+    setResolvingId(id);
+    try {
+      await api.post(`/core-admin/access-requests/${id}/resolve`, { action });
+      setAccessRequests(prev => prev.filter(r => r.id !== id));
+      alert.success(action === 'approve' ? 'Access granted' : 'Request rejected');
+    } catch (err) {
+      alert.error(err.response?.data?.error || 'Failed to resolve request');
+    } finally {
+      setResolvingId(null);
+    }
+  };
 
   const handleLogout = () => {
     logout();
@@ -147,13 +183,24 @@ const DashboardLayout = () => {
       alert.warning('Return to admin before switching panels');
       return;
     }
+
+    if (!accessiblePortals.includes(service)) {
+      try {
+        await api.post('/core/access-requests', { portal: service });
+        alert.success(`Request sent to your admin for ${SERVICE_LABELS[service]} access`);
+      } catch (err) {
+        alert.error(err.response?.data?.error || 'Could not send request');
+      }
+      return;
+    }
+
     setSwitching(true);
     try {
       const result = await switchService(service);
       if (result.ok) {
         navigate(SERVICE_DASHBOARD[service]);
       } else {
-        navigate('/login', { state: { service, fromSwitcher: true } });
+        alert.error(result.error || `Could not switch to ${SERVICE_LABELS[service]}`);
       }
     } finally {
       setSwitching(false);
@@ -313,7 +360,7 @@ const DashboardLayout = () => {
         <header style={{
           height: 58, background: '#ffffff', borderBottom: '1px solid #e5e7eb',
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '0 18px', flexShrink: 0, position: 'relative', zIndex: 30,
+          padding: '0 18px', flexShrink: 0, position: 'sticky', top: 0, zIndex: 30,
         }}>
           {/* Left: sidebar toggle + panel switcher */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -356,7 +403,7 @@ const DashboardLayout = () => {
                   </div>
                   {SWITCHER_SERVICES.map(s => {
                     const isActive = s.id === activeService;
-                    const hasSession = cachedServices.includes(s.id);
+                    const hasAccess = accessiblePortals.includes(s.id);
                     return (
                       <button
                         key={s.id}
@@ -375,8 +422,8 @@ const DashboardLayout = () => {
                         ) : (
                           <span style={{
                             width: 6, height: 6, borderRadius: '50%',
-                            background: hasSession ? '#22c55e' : '#d1d5db',
-                          }} title={hasSession ? 'Signed in' : 'Not signed in'} />
+                            background: hasAccess ? '#22c55e' : '#d1d5db',
+                          }} title={hasAccess ? 'Access granted' : 'No access yet — click to request it'} />
                         )}
                       </button>
                     );
@@ -399,6 +446,83 @@ const DashboardLayout = () => {
                 <span style={{ fontSize: 15, fontWeight: 700, color: walletBalance > 0 ? '#111827' : '#dc2626' }}>
                   {activeService === 'sms' ? `${walletBalance?.toFixed(0)} SMS` : `₹${walletBalance?.toFixed(2)}`}
                 </span>
+              </div>
+            )}
+
+            {canReviewAccess && (
+              <div ref={notifRef} style={{ position: 'relative' }}>
+                <button
+                  onClick={() => setNotifOpen(o => !o)}
+                  title="Access requests"
+                  style={{
+                    position: 'relative', background: 'none', border: 'none', cursor: 'pointer',
+                    color: '#4b5563', padding: 6, display: 'flex', borderRadius: 6,
+                  }}
+                >
+                  <FiBell size={18} />
+                  {accessRequests.length > 0 && (
+                    <span style={{
+                      position: 'absolute', top: 2, right: 2, minWidth: 16, height: 16, padding: '0 3px',
+                      background: '#ef4444', color: '#fff', borderRadius: 8, fontSize: 11, fontWeight: 700,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    }}>
+                      {accessRequests.length}
+                    </span>
+                  )}
+                </button>
+                {notifOpen && (
+                  <div style={{
+                    position: 'absolute', top: 'calc(100% + 6px)', right: 0, width: 320,
+                    background: '#ffffff', borderRadius: 10, border: '1px solid #e5e7eb',
+                    boxShadow: '0 8px 24px rgba(0,0,0,0.12)', overflow: 'hidden',
+                  }}>
+                    <div style={{
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                      padding: '10px 14px', borderBottom: '1px solid #f3f4f6',
+                    }}>
+                      <span style={{ fontSize: 15, fontWeight: 700, color: '#111827' }}>Access requests</span>
+                      <button onClick={() => setNotifOpen(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af' }}>
+                        <FiX size={16} />
+                      </button>
+                    </div>
+                    <div style={{ maxHeight: 320, overflowY: 'auto' }}>
+                      {accessRequests.length === 0 && (
+                        <div style={{ padding: 20, textAlign: 'center', color: '#9ca3af', fontSize: 14 }}>
+                          No pending requests
+                        </div>
+                      )}
+                      {accessRequests.map(r => (
+                        <div key={r.id} style={{ padding: '10px 14px', borderBottom: '1px solid #f9fafb' }}>
+                          <div style={{ fontSize: 14, color: '#111827' }}>
+                            <strong>{r.CoreUser?.name}</strong> ({r.CoreUser?.phone}) wants <strong>{SERVICE_LABELS[r.portal]}</strong> access
+                          </div>
+                          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                            <button
+                              onClick={() => handleResolveRequest(r.id, 'approve')}
+                              disabled={resolvingId === r.id}
+                              style={{
+                                flex: 1, padding: '6px 0', background: '#22c55e', color: '#fff', border: 'none',
+                                borderRadius: 6, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                              }}
+                            >
+                              Approve
+                            </button>
+                            <button
+                              onClick={() => handleResolveRequest(r.id, 'reject')}
+                              disabled={resolvingId === r.id}
+                              style={{
+                                flex: 1, padding: '6px 0', background: '#f3f4f6', color: '#374151', border: 'none',
+                                borderRadius: 6, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                              }}
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

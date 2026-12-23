@@ -1,6 +1,7 @@
 const { SmsUser, SmsCompany, SmsWallet, SmsImpersonationLog } = require('../../models/sms');
 const { Op } = require('sequelize');
 const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { findOrCreateCoreUserForPortal } = require('../../services/coreUserProvisioning');
 const jwt = require('jsonwebtoken');
 
 // Roles that own their own tenant space and therefore get a dedicated Company at creation.
@@ -47,6 +48,11 @@ exports.create = async (req, res) => {
     const canSetRole = ['super_admin', 'admin'].includes(req.user.role);
     const targetRole = canSetRole ? (role || 'user') : 'user';
 
+    const { coreUser } = await findOrCreateCoreUserForPortal({
+      name, phone, email, password, role: targetRole, portal: 'sms',
+      grantedBy: req.user.coreUserId, parentId: req.user.coreUserId,
+    });
+
     const user = await SmsUser.create({
       name,
       phone,
@@ -54,6 +60,7 @@ exports.create = async (req, res) => {
       password,
       role: targetRole,
       parentId: req.user.id,
+      coreUserId: coreUser.id,
     });
 
     if (OWNS_COMPANY_ROLES.includes(targetRole)) {

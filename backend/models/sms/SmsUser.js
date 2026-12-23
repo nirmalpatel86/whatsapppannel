@@ -66,9 +66,26 @@ const SmsUser = smsSequelize.define('SmsUser', {
     type: DataTypes.STRING,
     allowNull: true,
   },
+  dateOfBirth: {
+    type: DataTypes.DATEONLY,
+    allowNull: true,
+  },
+  personalAddress: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  // Links this portal profile to its record in the shared core_panel database,
+  // which now owns the password and wallet. See backend/models/core.
+  coreUserId: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+  },
 }, {
   timestamps: true,
   tableName: 'sms_users',
+  indexes: [
+    { fields: ['coreUserId'] },
+  ],
   hooks: {
     beforeCreate: async (user) => {
       if (user.password) {

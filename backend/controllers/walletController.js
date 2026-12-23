@@ -1,4 +1,5 @@
-const { Wallet, Transaction, User } = require('../models');
+const { User } = require('../models');
+const { Transaction, CoreUser } = require('../models/core');
 const walletService = require('../services/walletService');
 const { Op } = require('sequelize');
 const { getVisibleCompanyIds } = require('../utils/scopeHelper');
@@ -100,7 +101,7 @@ exports.getTransactions = async (req, res) => {
     const transactions = await Transaction.findAndCountAll({
       where,
       include: [
-        { model: User, as: 'performer', attributes: ['id', 'name', 'email', 'role'] },
+        { model: CoreUser, as: 'performer', attributes: ['id', 'name', 'email', 'role'] },
       ],
       order: [['createdAt', 'DESC']],
       limit: parseInt(limit),
@@ -135,11 +136,17 @@ exports.getRechargeableUsers = async (req, res) => {
     const users = await User.findAll({
       where: { ...where, isActive: true },
       attributes: ['id', 'name', 'email', 'role', 'companyId'],
-      include: [{ model: Wallet, attributes: ['balance'] }],
       order: [['name', 'ASC']],
     });
 
-    res.json({ users });
+    const usersWithBalance = await Promise.all(users.map(async (u) => {
+      const wallet = await walletService.getOrCreateWallet(u.id);
+      const plain = u.toJSON();
+      plain.Wallet = { balance: wallet.balance };
+      return plain;
+    }));
+
+    res.json({ users: usersWithBalance });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

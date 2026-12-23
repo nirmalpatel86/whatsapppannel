@@ -103,7 +103,8 @@ const BmDashboard = () => {
       }}>
         <h3 style={{ margin: '0 0 16px', color: '#111827', fontSize: 18, fontWeight: 600 }}>Quick Actions</h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
-          <QuickAction title="Send Email" desc="Compose and send emails to contacts" to="/bulkmail/send" />
+          <QuickAction title="Quick Send" desc="Send a one-off email to up to 5 addresses" to="/bulkmail/send/quick" />
+          <QuickAction title="Group Send" desc="Send to one or more contact groups" to="/bulkmail/send/group" />
           <QuickAction title="Create Campaign" desc="Launch a new email campaign" to="/bulkmail/campaigns" />
           <QuickAction title="Manage Templates" desc="Create and edit email templates" to="/bulkmail/templates" />
         </div>

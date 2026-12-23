@@ -1,12 +1,14 @@
--- Schema for whatsapp_panel -- generated from Sequelize models by scripts/generateSchemaSql.js
--- Generated 2026-11-23T17:34:20.601Z
--- Apply with: mysql -u USER -p whatsapp_panel < database/schema/whatsapp_panel.sql
+-- Schema for leadofy_whatsapp -- generated from Sequelize models by scripts/generateSchemaSql.js
+-- Generated 2026-12-23T02:20:41.738Z
+-- Apply with: mysql -u USER -p leadofy_whatsapp < database/schema/whatsapp_panel.sql
 -- Re-run the generator (not sequelize.sync({ alter: true })) whenever models change.
 
-CREATE DATABASE IF NOT EXISTS `whatsapp_panel`;
-USE `whatsapp_panel`;
+CREATE DATABASE IF NOT EXISTS `leadofy_whatsapp`;
+USE `leadofy_whatsapp`;
 
-CREATE TABLE IF NOT EXISTS `Users` (`id` INTEGER auto_increment , `name` VARCHAR(255) NOT NULL, `phone` VARCHAR(255) NOT NULL UNIQUE, `email` VARCHAR(255) UNIQUE, `password` VARCHAR(255) NOT NULL, `role` ENUM('super_admin', 'admin', 'reseller', 'user') DEFAULT 'user', `companyId` INTEGER, `parentId` INTEGER, `isActive` TINYINT(1) DEFAULT true, `maxWhatsappAccounts` INTEGER DEFAULT 1, `maxUsers` INTEGER DEFAULT 0, `countryCode` VARCHAR(5) DEFAULT '91', `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS `Users` (`id` INTEGER auto_increment , `name` VARCHAR(255) NOT NULL, `phone` VARCHAR(255) NOT NULL UNIQUE, `email` VARCHAR(255) UNIQUE, `password` VARCHAR(255) NOT NULL, `role` ENUM('super_admin', 'admin', 'reseller', 'user') DEFAULT 'user', `companyId` INTEGER, `parentId` INTEGER, `isActive` TINYINT(1) DEFAULT true, `maxWhatsappAccounts` INTEGER DEFAULT 1, `maxUsers` INTEGER DEFAULT 0, `countryCode` VARCHAR(5) DEFAULT '91', `dateOfBirth` DATE, `personalAddress` TEXT, `coreUserId` INTEGER, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+
+ALTER TABLE `Users` ADD INDEX `users_core_user_id` (`coreUserId`);
 
 CREATE TABLE IF NOT EXISTS `Companies` (`id` INTEGER auto_increment , `name` VARCHAR(255) NOT NULL, `ownerId` INTEGER NOT NULL, `plan` ENUM('free', 'basic', 'pro', 'enterprise') DEFAULT 'free', `maxWhatsappAccounts` INTEGER DEFAULT 2, `maxCampaignsPerDay` INTEGER DEFAULT 5, `isActive` TINYINT(1) DEFAULT true, `metaBusinessId` VARCHAR(255), `metaAccessToken` TEXT, `metaWebhookSecret` VARCHAR(255), `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
@@ -77,6 +79,12 @@ ALTER TABLE `Users` CHANGE `maxWhatsappAccounts` `maxWhatsappAccounts` INTEGER D
 ALTER TABLE `Users` CHANGE `maxUsers` `maxUsers` INTEGER DEFAULT 0;
 
 ALTER TABLE `Users` CHANGE `countryCode` `countryCode` VARCHAR(5) DEFAULT '91';
+
+ALTER TABLE `Users` CHANGE `dateOfBirth` `dateOfBirth` DATE;
+
+ALTER TABLE `Users` CHANGE `personalAddress` `personalAddress` TEXT;
+
+ALTER TABLE `Users` CHANGE `coreUserId` `coreUserId` INTEGER;
 
 ALTER TABLE `Users` CHANGE `createdAt` `createdAt` DATETIME NOT NULL;
 

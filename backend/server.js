@@ -19,14 +19,18 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const { Server } = require('socket.io');
 const path = require('path');
-const { sequelize, User, Company, Wallet } = require('./models');
+const { sequelize, User, Company } = require('./models');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const sessionManager = require('./whatsapp/sessionManager');
 
 // SMS and BulkMail models
-const { smsSequelize, SmsUser, SmsCompany, SmsWallet } = require('./models/sms');
-const { bulkmailSequelize, BmUser, BmCompany, BmWallet } = require('./models/bulkmail');
+const { smsSequelize, SmsUser, SmsCompany } = require('./models/sms');
+const { bulkmailSequelize, BmUser, BmCompany } = require('./models/bulkmail');
+
+// Shared core database: Users, PortalAccess, Wallet, Transaction, DeductionRate
+const { coreSequelize } = require('./models/core');
+const { findOrCreateCoreUserForPortal } = require('./services/coreUserProvisioning');
 
 const app = express();
 const server = http.createServer(app);
@@ -69,6 +73,10 @@ app.use(rateLimit({
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Shared core routes (portal switching, cross-portal admin access/rates)
+app.use('/api/core', require('./routes/core'));
+app.use('/api/core-admin', require('./routes/coreAdmin'));
 
 // WhatsApp Routes
 app.use('/api/auth', require('./routes/auth'));
@@ -122,7 +130,8 @@ app.use('/api/bulkmail/send', require('./routes/bulkmail/quickSend'));
 
 // WhatsApp Stats endpoint
 const { authenticate } = require('./middleware/auth');
-const { WhatsappAccount: WA, Contact: ContactModel, Chat: ChatModel, Campaign: CampaignModel, Message: MessageModel, Wallet: WalletModel } = require('./models');
+const { WhatsappAccount: WA, Contact: ContactModel, Chat: ChatModel, Campaign: CampaignModel, Message: MessageModel } = require('./models');
+const walletService = require('./services/walletService');
 
 app.get('/api/stats', authenticate, async (req, res) => {
   try {
@@ -158,7 +167,7 @@ app.get('/api/stats', authenticate, async (req, res) => {
       ChatModel.count({ where: chatFilter }),
       ContactModel.count({ where: contactFilter }),
       CampaignModel.count({ where: campaignFilter }),
-      WalletModel.findOne({ where: { userId } }),
+      walletService.getOrCreateWallet(userId),
       MessageModel.findAll({
         where: messageFilter,
         attributes: [
@@ -181,7 +190,7 @@ app.get('/api/stats', authenticate, async (req, res) => {
       chats,
       contacts,
       campaigns,
-      balance: wallet?.balance || 0,
+      balance: wallet.balance,
       messages: {
         total: parseInt(stats.total) || 0,
         sent: parseInt(stats.sent) || 0,
@@ -201,6 +210,7 @@ app.get('/api/stats', authenticate, async (req, res) => {
 const { smsAuthenticate } = require('./middleware/smsAuth');
 const { SmsCampaign, SmsCampaignMessage, SmsContact, SmsTemplate } = require('./models/sms');
 const { runSmsCampaign } = require('./controllers/sms/smsCampaignController');
+const smsWalletService = require('./services/smsWalletService');
 
 app.get('/api/sms/stats', smsAuthenticate, async (req, res) => {
   try {
@@ -215,7 +225,7 @@ app.get('/api/sms/stats', smsAuthenticate, async (req, res) => {
       SmsCampaign.count({ where: companyFilter }),
       SmsContact.count({ where: contactFilter }),
       SmsTemplate.count({ where: { companyId } }),
-      SmsWallet.findOne({ where: { userId } }),
+      smsWalletService.getOrCreateWallet(userId),
       SmsCampaignMessage.findAll({
         attributes: [
           [smsSequelize.fn('COUNT', smsSequelize.col('id')), 'total'],
@@ -233,7 +243,7 @@ app.get('/api/sms/stats', smsAuthenticate, async (req, res) => {
       campaigns,
       contacts,
       templates,
-      balance: wallet?.balance || 0,
+      balance: wallet.balance,
       messages: {
         total: parseInt(stats.total) || 0,
         sent: parseInt(stats.sent) || 0,
@@ -251,6 +261,7 @@ app.get('/api/sms/stats', smsAuthenticate, async (req, res) => {
 const { bmAuthenticate } = require('./middleware/bmAuth');
 const { BmCampaign, BmCampaignEmail, BmContact, BmTemplate, BmSender } = require('./models/bulkmail');
 const { runEmailCampaign } = require('./controllers/bulkmail/bmCampaignController');
+const bmWalletService = require('./services/bmWalletService');
 
 app.get('/api/bulkmail/stats', bmAuthenticate, async (req, res) => {
   try {
@@ -266,7 +277,7 @@ app.get('/api/bulkmail/stats', bmAuthenticate, async (req, res) => {
       BmContact.count({ where: contactFilter }),
       BmTemplate.count({ where: { companyId } }),
       BmSender.count({ where: { companyId } }),
-      BmWallet.findOne({ where: { userId } }),
+      bmWalletService.getOrCreateWallet(userId),
       BmCampaignEmail.findAll({
         attributes: [
           [bulkmailSequelize.fn('COUNT', bulkmailSequelize.col('id')), 'total'],
@@ -287,7 +298,7 @@ app.get('/api/bulkmail/stats', bmAuthenticate, async (req, res) => {
       contacts,
       templates,
       senders,
-      balance: wallet?.balance || 0,
+      balance: wallet.balance,
       emails: {
         total: parseInt(stats.total) || 0,
         sent: parseInt(stats.sent) || 0,
@@ -382,6 +393,9 @@ const PORT = process.env.PORT || 3001;
 const startServer = async () => {
   try {
     // Connect all databases
+    await coreSequelize.authenticate();
+    console.log('Core database connected');
+
     await sequelize.authenticate();
     console.log('WhatsApp database connected');
 
@@ -401,6 +415,9 @@ const startServer = async () => {
     // (re)create a database from the models directly instead.
     const autoAlter = process.env.DB_AUTO_ALTER === 'true';
 
+    await coreSequelize.sync({ alter: autoAlter });
+    console.log(`Core database synced${autoAlter ? ' (alter)' : ''}`);
+
     await sequelize.sync({ alter: autoAlter });
     console.log(`WhatsApp database synced${autoAlter ? ' (alter)' : ''}`);
 
@@ -410,77 +427,54 @@ const startServer = async () => {
     await bulkmailSequelize.sync({ alter: autoAlter });
     console.log(`BulkMail database synced${autoAlter ? ' (alter)' : ''}`);
 
-    // Create default WhatsApp super admin if not exists
+    // Create each portal's default super admin if missing, sharing ONE common identity
+    // across all three (same phone => findOrCreateCoreUserForPortal reuses the same
+    // CoreUser and just grants this portal's access on top).
+    const DEFAULT_ADMIN_PHONE = '9999999999';
+
     const waAdminExists = await User.findOne({ where: { role: 'super_admin' } });
     if (!waAdminExists) {
+      const { coreUser } = await findOrCreateCoreUserForPortal({
+        name: 'Super Admin', phone: DEFAULT_ADMIN_PHONE, email: 'admin@admin.com',
+        password: 'admin123', role: 'super_admin', portal: 'whatsapp',
+      });
       const admin = await User.create({
-        name: 'Super Admin',
-        email: 'admin@admin.com',
-        phone: '9999999999',
-        password: 'admin123',
-        role: 'super_admin',
+        name: 'Super Admin', email: 'admin@admin.com', phone: DEFAULT_ADMIN_PHONE,
+        password: 'admin123', role: 'super_admin', coreUserId: coreUser.id,
       });
       const company = await Company.create({ name: 'Admin Company', ownerId: admin.id });
       await admin.update({ companyId: company.id });
-      await Wallet.create({ userId: admin.id, balance: 0 });
-      console.log('WhatsApp default super admin created: 9999999999 / admin123');
+      console.log(`WhatsApp default super admin created: ${DEFAULT_ADMIN_PHONE} / admin123`);
     }
 
-    // Create default SMS super admin if not exists
     const smsAdminExists = await SmsUser.findOne({ where: { role: 'super_admin' } });
     if (!smsAdminExists) {
+      const { coreUser } = await findOrCreateCoreUserForPortal({
+        name: 'Super Admin', phone: DEFAULT_ADMIN_PHONE,
+        password: 'admin123', role: 'super_admin', portal: 'sms',
+      });
       const admin = await SmsUser.create({
-        name: 'Super Admin',
-        phone: '9999999999',
-        password: 'admin123',
-        role: 'super_admin',
+        name: 'Super Admin', phone: DEFAULT_ADMIN_PHONE,
+        password: 'admin123', role: 'super_admin', coreUserId: coreUser.id,
       });
       const company = await SmsCompany.create({ name: 'Admin Company', ownerId: admin.id });
       await admin.update({ companyId: company.id });
-      await SmsWallet.create({ userId: admin.id, balance: 0 });
-      console.log('SMS default super admin created: 9999999999 / admin123');
+      console.log(`SMS default super admin created: ${DEFAULT_ADMIN_PHONE} / admin123`);
     }
 
-    // Create default BulkMail super admin if not exists
     const bmAdminExists = await BmUser.findOne({ where: { role: 'super_admin' } });
     if (!bmAdminExists) {
+      const { coreUser } = await findOrCreateCoreUserForPortal({
+        name: 'Super Admin', phone: DEFAULT_ADMIN_PHONE,
+        password: 'admin123', role: 'super_admin', portal: 'bulkmail',
+      });
       const admin = await BmUser.create({
-        name: 'Super Admin',
-        phone: '9999999999',
-        password: 'admin123',
-        role: 'super_admin',
+        name: 'Super Admin', phone: DEFAULT_ADMIN_PHONE,
+        password: 'admin123', role: 'super_admin', coreUserId: coreUser.id,
       });
       const company = await BmCompany.create({ name: 'Admin Company', ownerId: admin.id });
       await admin.update({ companyId: company.id });
-      await BmWallet.create({ userId: admin.id, balance: 0 });
-      console.log('BulkMail default super admin created: 9999999999 / admin123');
-    }
-
-    // Ensure all WhatsApp users have wallets
-    const usersWithoutWallet = await User.findAll({
-      include: [{ model: Wallet, required: false }],
-      where: { '$Wallet.id$': null },
-    });
-    for (const u of usersWithoutWallet) {
-      await Wallet.create({ userId: u.id, balance: 0 });
-    }
-
-    // Ensure all SMS users have wallets
-    const smsUsersNoWallet = await SmsUser.findAll({
-      include: [{ model: SmsWallet, required: false }],
-      where: { '$SmsWallet.id$': null },
-    });
-    for (const u of smsUsersNoWallet) {
-      await SmsWallet.create({ userId: u.id, balance: 0 });
-    }
-
-    // Ensure all BulkMail users have wallets
-    const bmUsersNoWallet = await BmUser.findAll({
-      include: [{ model: BmWallet, required: false }],
-      where: { '$BmWallet.id$': null },
-    });
-    for (const u of bmUsersNoWallet) {
-      await BmWallet.create({ userId: u.id, balance: 0 });
+      console.log(`BulkMail default super admin created: ${DEFAULT_ADMIN_PHONE} / admin123`);
     }
 
     // Restore WhatsApp sessions

@@ -12,6 +12,7 @@
  *   node scripts/generateSchemaSql.js whatsapp
  *   node scripts/generateSchemaSql.js sms
  *   node scripts/generateSchemaSql.js bulkmail
+ *   node scripts/generateSchemaSql.js core
  *   node scripts/generateSchemaSql.js all
  *
  * Re-run any time models change to refresh the matching .sql file.
@@ -51,6 +52,16 @@ const TARGETS = {
     configPath: '../config/bulkmailDatabase',
     modelsPath: '../models/bulkmail',
     outFile: 'bulkmail_panel.sql',
+  },
+  core: {
+    dbNameVar: 'CORE_DB_NAME',
+    userVar: 'CORE_DB_USER',
+    passVar: 'CORE_DB_PASSWORD',
+    hostVar: 'CORE_DB_HOST',
+    portVar: 'CORE_DB_PORT',
+    configPath: '../config/coreDatabase',
+    modelsPath: '../models/core',
+    outFile: 'core_panel.sql',
   },
 };
 

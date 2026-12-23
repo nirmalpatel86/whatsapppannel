@@ -23,6 +23,32 @@ const BmCampaign = bulkmailSequelize.define('BmCampaign', {
     type: DataTypes.INTEGER,
     allowNull: true,
   },
+  // Extra contact groups beyond contactGroupId (Group Send can target more than one) and
+  // ad-hoc recipient emails not tied to any group (Quick Send). Both are unioned with
+  // contactGroupId's members at send time — see runEmailCampaign.
+  //
+  // MariaDB has no native JSON column type (it's a LONGTEXT alias), so mysql2 never
+  // auto-parses these back into arrays on a fresh SELECT the way it would on real MySQL —
+  // only a same-request, no-reload read keeps the original JS array. The get() below
+  // parses defensively so every reader (controllers, API responses) sees a real array.
+  extraGroupIds: {
+    type: DataTypes.JSON,
+    allowNull: true,
+    get() {
+      const raw = this.getDataValue('extraGroupIds');
+      if (Array.isArray(raw) || raw == null) return raw;
+      try { return JSON.parse(raw); } catch { return null; }
+    },
+  },
+  extraEmails: {
+    type: DataTypes.JSON,
+    allowNull: true,
+    get() {
+      const raw = this.getDataValue('extraEmails');
+      if (Array.isArray(raw) || raw == null) return raw;
+      try { return JSON.parse(raw); } catch { return null; }
+    },
+  },
   senderId: {
     type: DataTypes.INTEGER,
     allowNull: true,
@@ -76,7 +102,7 @@ const BmCampaign = bulkmailSequelize.define('BmCampaign', {
     defaultValue: 'draft',
   },
   campaignType: {
-    type: DataTypes.ENUM('regular', 'api', 'quick'),
+    type: DataTypes.ENUM('regular', 'api', 'quick', 'group', 'roundrobin'),
     defaultValue: 'regular',
   },
   senderGroupId: {

@@ -1,18 +1,11 @@
-const { BmWallet, BmTransaction, BmUser } = require('../../models/bulkmail');
+const { BmUser } = require('../../models/bulkmail');
+const bmWalletService = require('../../services/bmWalletService');
 const { Op } = require('sequelize');
 const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
 
-async function getOrCreateWallet(userId) {
-  let wallet = await BmWallet.findOne({ where: { userId } });
-  if (!wallet) {
-    wallet = await BmWallet.create({ userId, balance: 0 });
-  }
-  return wallet;
-}
-
 exports.getMyWallet = async (req, res) => {
   try {
-    const wallet = await getOrCreateWallet(req.user.id);
+    const wallet = await bmWalletService.getOrCreateWallet(req.user.id);
     res.json({ wallet });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -32,7 +25,7 @@ exports.getWallet = async (req, res) => {
       }
     }
 
-    const wallet = await getOrCreateWallet(userId);
+    const wallet = await bmWalletService.getOrCreateWallet(userId);
     res.json({ wallet, user: targetUser.toJSON() });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -59,20 +52,11 @@ exports.recharge = async (req, res) => {
       }
     }
 
-    const wallet = await getOrCreateWallet(userId);
-    const newBalance = parseFloat(wallet.balance) + parseFloat(amount);
-    await wallet.update({
-      balance: newBalance,
-      totalRecharged: parseFloat(wallet.totalRecharged) + parseFloat(amount),
-    });
-
-    const transaction = await BmTransaction.create({
-      walletId: wallet.id, userId,
-      type: 'recharge', amount: parseFloat(amount),
-      balanceAfter: newBalance,
-      description: reference ? `Recharge - ${reference}` : 'Recharge',
-      performedBy: req.user.id,
-      reference: reference || null,
+    const { wallet, transaction } = await bmWalletService.recharge({
+      targetUserId: userId,
+      amount,
+      performedById: req.user.id,
+      reference,
     });
 
     res.json({ wallet, transaction, message: `Recharged ${amount} successfully` });
@@ -94,10 +78,17 @@ exports.getRechargeableUsers = async (req, res) => {
     const users = await BmUser.findAll({
       where: { ...where, isActive: true },
       attributes: ['id', 'name', 'email', 'role', 'companyId'],
-      include: [{ model: BmWallet, attributes: ['balance'] }],
       order: [['name', 'ASC']],
     });
-    res.json({ users });
+
+    const usersWithBalance = await Promise.all(users.map(async (u) => {
+      const wallet = await bmWalletService.getOrCreateWallet(u.id);
+      const plain = u.toJSON();
+      plain.Wallet = { balance: wallet.balance };
+      return plain;
+    }));
+
+    res.json({ users: usersWithBalance });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

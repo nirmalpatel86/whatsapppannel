@@ -2,6 +2,7 @@ const bulkmailSequelize = require('../../config/bulkmailDatabase');
 const BmUser = require('./BmUser');
 const BmCompany = require('./BmCompany');
 const BmSmtp = require('./BmSmtp');
+const BmSmtpAssignment = require('./BmSmtpAssignment');
 const BmSender = require('./BmSender');
 const BmSenderGroup = require('./BmSenderGroup');
 const BmTemplate = require('./BmTemplate');
@@ -29,6 +30,12 @@ BmUser.hasMany(BmUser, { as: 'children', foreignKey: 'parentId' });
 // Company <-> SMTP
 BmCompany.hasMany(BmSmtp, { foreignKey: 'companyId' });
 BmSmtp.belongsTo(BmCompany, { foreignKey: 'companyId' });
+
+// SMTP pool assignments (per user, per send category)
+BmUser.hasMany(BmSmtpAssignment, { foreignKey: 'userId', as: 'smtpAssignments' });
+BmSmtpAssignment.belongsTo(BmUser, { foreignKey: 'userId' });
+BmSmtp.hasMany(BmSmtpAssignment, { foreignKey: 'smtpId' });
+BmSmtpAssignment.belongsTo(BmSmtp, { foreignKey: 'smtpId' });
 
 // Company <-> Senders
 BmCompany.hasMany(BmSender, { foreignKey: 'companyId' });
@@ -93,6 +100,7 @@ module.exports = {
   BmUser,
   BmCompany,
   BmSmtp,
+  BmSmtpAssignment,
   BmSender,
   BmSenderGroup,
   BmTemplate,

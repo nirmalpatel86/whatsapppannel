@@ -1,9 +1,10 @@
-const { SmsCampaign, SmsCampaignMessage, SmsTemplate, SmsSenderId, SmsRoute, SmsContact, SmsContactGroup, SmsWallet, SmsTransaction, SmsUser } = require('../../models/sms');
+const { SmsCampaign, SmsCampaignMessage, SmsTemplate, SmsSenderId, SmsRoute, SmsContact, SmsContactGroup, SmsUser } = require('../../models/sms');
 const { Op } = require('sequelize');
 const http = require('http');
 const https = require('https');
 const url = require('url');
 const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const smsWalletService = require('../../services/smsWalletService');
 
 function calculateSmsCount(text, isUnicode) {
   let len = text.length;
@@ -189,14 +190,15 @@ exports.start = async (req, res) => {
     const isUnicode = campaign.messageType === 'unicode';
     const smsPerMsg = calculateSmsCount(msgText, isUnicode);
     const totalSms = remaining * smsPerMsg;
-    const costPerSms = parseFloat(campaign.SmsRoute.costPerSms) || 0;
-    const totalCost = totalSms * costPerSms;
+    const defaultCostPerSms = parseFloat(campaign.SmsRoute.costPerSms) || 0;
+    const perSmsRate = await smsWalletService.getRate(campaign.createdBy, null, defaultCostPerSms);
+    const totalCost = totalSms * perSmsRate;
 
-    const wallet = await SmsWallet.findOne({ where: { userId: campaign.createdBy } });
-    if (!wallet || wallet.balance < totalCost) {
+    const wallet = await smsWalletService.getOrCreateWallet(campaign.createdBy);
+    if (wallet.balance < totalCost) {
       return res.status(402).json({
-        error: `Insufficient balance. Need ${totalCost.toFixed(4)} for ${totalSms} SMS, have ${(wallet?.balance || 0).toFixed(4)}`,
-        balance: wallet?.balance || 0,
+        error: `Insufficient balance. Need ${totalCost.toFixed(4)} for ${totalSms} SMS, have ${wallet.balance.toFixed(4)}`,
+        balance: wallet.balance,
         totalCost,
       });
     }
@@ -278,18 +280,19 @@ async function runSmsCampaign(campaignId) {
   const msgText = campaign.message || '';
   const isUnicode = campaign.messageType === 'unicode';
   const smsPerMsg = calculateSmsCount(msgText, isUnicode);
-  const costPerSms = parseFloat(route.costPerSms) || 0;
+  const defaultCostPerSms = parseFloat(route.costPerSms) || 0;
+  const perSmsRate = await smsWalletService.getRate(campaign.createdBy, null, defaultCostPerSms);
 
   for (let i = sentCount; i < recipients.length; i++) {
     const refreshed = await SmsCampaign.findByPk(campaignId);
     if (refreshed.status !== 'running') break;
 
     const phone = recipients[i];
-    const costForThis = smsPerMsg * costPerSms;
+    const costForThis = smsPerMsg * perSmsRate;
 
     try {
-      const wallet = await SmsWallet.findOne({ where: { userId: campaign.createdBy } });
-      if (!wallet || wallet.balance < costForThis) {
+      const wallet = await smsWalletService.getOrCreateWallet(campaign.createdBy);
+      if (wallet.balance < costForThis) {
         await campaign.update({ status: 'paused' });
         break;
       }
@@ -312,22 +315,12 @@ async function runSmsCampaign(campaignId) {
         sentAt: new Date(),
       });
 
-      const newBalance = wallet.balance - costForThis;
-      await wallet.update({
-        balance: newBalance,
-        totalSpent: wallet.totalSpent + costForThis,
-      });
-
-      await SmsTransaction.create({
-        walletId: wallet.id,
+      await smsWalletService.deductForMessage({
         userId: campaign.createdBy,
-        type: 'deduction',
-        amount: costForThis,
-        balanceAfter: newBalance,
-        description: `SMS campaign: ${campaign.name}`,
         campaignId: campaign.id,
-        smsCount: smsPerMsg,
-        routeId: route.id,
+        recipientPhone: phone,
+        cost: costForThis,
+        description: `SMS campaign: ${campaign.name}`,
       });
 
       sentCount++;

@@ -1,18 +1,11 @@
-const { SmsWallet, SmsTransaction, SmsUser } = require('../../models/sms');
+const { SmsUser } = require('../../models/sms');
+const smsWalletService = require('../../services/smsWalletService');
 const { Op } = require('sequelize');
 const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
 
-async function getOrCreateWallet(userId) {
-  let wallet = await SmsWallet.findOne({ where: { userId } });
-  if (!wallet) {
-    wallet = await SmsWallet.create({ userId, balance: 0 });
-  }
-  return wallet;
-}
-
 exports.getMyWallet = async (req, res) => {
   try {
-    const wallet = await getOrCreateWallet(req.user.id);
+    const wallet = await smsWalletService.getOrCreateWallet(req.user.id);
     res.json({ wallet });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -32,7 +25,7 @@ exports.getWallet = async (req, res) => {
       }
     }
 
-    const wallet = await getOrCreateWallet(userId);
+    const wallet = await smsWalletService.getOrCreateWallet(userId);
     res.json({ wallet, user: targetUser.toJSON() });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -60,22 +53,10 @@ exports.recharge = async (req, res) => {
       }
     }
 
-    const wallet = await getOrCreateWallet(userId);
-    const newBalance = wallet.balance + parseFloat(amount);
-
-    await wallet.update({
-      balance: newBalance,
-      totalRecharged: wallet.totalRecharged + parseFloat(amount),
-    });
-
-    const transaction = await SmsTransaction.create({
-      walletId: wallet.id,
-      userId: parseInt(userId),
-      type: 'recharge',
-      amount: parseFloat(amount),
-      balanceAfter: newBalance,
-      description: reference ? `Recharge: ${reference}` : 'Wallet recharge',
-      performedBy: req.user.id,
+    const { wallet, transaction } = await smsWalletService.recharge({
+      targetUserId: userId,
+      amount,
+      performedById: req.user.id,
       reference,
     });
 
@@ -99,11 +80,17 @@ exports.getRechargeableUsers = async (req, res) => {
     const users = await SmsUser.findAll({
       where: { ...where, isActive: true },
       attributes: ['id', 'name', 'email', 'role', 'companyId'],
-      include: [{ model: SmsWallet, attributes: ['balance'] }],
       order: [['name', 'ASC']],
     });
 
-    res.json({ users });
+    const usersWithBalance = await Promise.all(users.map(async (u) => {
+      const wallet = await smsWalletService.getOrCreateWallet(u.id);
+      const plain = u.toJSON();
+      plain.Wallet = { balance: wallet.balance };
+      return plain;
+    }));
+
+    res.json({ users: usersWithBalance });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -111,7 +98,7 @@ exports.getRechargeableUsers = async (req, res) => {
 
 exports.checkBalance = async (req, res) => {
   try {
-    const wallet = await getOrCreateWallet(req.user.id);
+    const wallet = await smsWalletService.getOrCreateWallet(req.user.id);
     res.json({ balance: wallet.balance });
   } catch (err) {
     res.status(500).json({ error: err.message });

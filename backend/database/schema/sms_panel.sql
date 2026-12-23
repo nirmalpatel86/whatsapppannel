@@ -1,12 +1,14 @@
--- Schema for sms_panel -- generated from Sequelize models by scripts/generateSchemaSql.js
--- Generated 2026-11-24T16:55:20.519Z
--- Apply with: mysql -u USER -p sms_panel < database/schema/sms_panel.sql
+-- Schema for leadofy_sms -- generated from Sequelize models by scripts/generateSchemaSql.js
+-- Generated 2026-12-23T02:20:45.272Z
+-- Apply with: mysql -u USER -p leadofy_sms < database/schema/sms_panel.sql
 -- Re-run the generator (not sequelize.sync({ alter: true })) whenever models change.
 
-CREATE DATABASE IF NOT EXISTS `sms_panel`;
-USE `sms_panel`;
+CREATE DATABASE IF NOT EXISTS `leadofy_sms`;
+USE `leadofy_sms`;
 
-CREATE TABLE IF NOT EXISTS `sms_users` (`id` INTEGER auto_increment , `name` VARCHAR(255) NOT NULL, `phone` VARCHAR(255) NOT NULL UNIQUE, `email` VARCHAR(255), `password` VARCHAR(255) NOT NULL, `role` ENUM('super_admin', 'admin', 'reseller', 'user') DEFAULT 'user', `companyId` INTEGER, `parentId` INTEGER, `isActive` TINYINT(1) DEFAULT true, `maxUsers` INTEGER DEFAULT 0, `companyName` VARCHAR(255), `address` TEXT, `websiteUrl` VARCHAR(255), `apiKey` TEXT, `entityId` VARCHAR(255), `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS `sms_users` (`id` INTEGER auto_increment , `name` VARCHAR(255) NOT NULL, `phone` VARCHAR(255) NOT NULL UNIQUE, `email` VARCHAR(255), `password` VARCHAR(255) NOT NULL, `role` ENUM('super_admin', 'admin', 'reseller', 'user') DEFAULT 'user', `companyId` INTEGER, `parentId` INTEGER, `isActive` TINYINT(1) DEFAULT true, `maxUsers` INTEGER DEFAULT 0, `companyName` VARCHAR(255), `address` TEXT, `websiteUrl` VARCHAR(255), `apiKey` TEXT, `entityId` VARCHAR(255), `dateOfBirth` DATE, `personalAddress` TEXT, `coreUserId` INTEGER, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+
+ALTER TABLE `sms_users` ADD INDEX `sms_users_core_user_id` (`coreUserId`);
 
 CREATE TABLE IF NOT EXISTS `sms_companies` (`id` INTEGER auto_increment , `name` VARCHAR(255) NOT NULL, `ownerId` INTEGER NOT NULL, `plan` ENUM('free', 'basic', 'pro', 'enterprise') DEFAULT 'free', `isActive` TINYINT(1) DEFAULT true, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
@@ -83,6 +85,12 @@ ALTER TABLE `sms_users` CHANGE `websiteUrl` `websiteUrl` VARCHAR(255);
 ALTER TABLE `sms_users` CHANGE `apiKey` `apiKey` TEXT;
 
 ALTER TABLE `sms_users` CHANGE `entityId` `entityId` VARCHAR(255);
+
+ALTER TABLE `sms_users` CHANGE `dateOfBirth` `dateOfBirth` DATE;
+
+ALTER TABLE `sms_users` CHANGE `personalAddress` `personalAddress` TEXT;
+
+ALTER TABLE `sms_users` CHANGE `coreUserId` `coreUserId` INTEGER;
 
 ALTER TABLE `sms_users` CHANGE `createdAt` `createdAt` DATETIME NOT NULL;
 
