@@ -3,7 +3,7 @@ const { SmsRoute } = require('../../models/sms');
 // Static — every client's carrier/SMSC is told to point its DLR callback at this one
 // shared URL; SmsCampaignMessage.providerMessageId is what disambiguates the message.
 exports.dlrInfo = (req, res) => {
-  const host = `${req.protocol}://${req.get('host')}`;
+  const host = process.env.PUBLIC_API_URL || `${req.protocol}://${req.get('host')}`;
   res.json({ dlrWebhookUrl: `${host}/api/sms/dlr` });
 };
 
