@@ -25,6 +25,7 @@ const ConnectionLog = sequelize.define('ConnectionLog', {
   },
 }, {
   timestamps: true,
+  tableName: 'connectionlogs',
   indexes: [
     { fields: ['whatsappAccountId'] },
   ],

@@ -61,6 +61,7 @@ const WhatsappAccount = sequelize.define('WhatsappAccount', {
   },
 }, {
   timestamps: true,
+  tableName: 'whatsappaccounts',
 });
 
 WhatsappAccount.prototype.toJSON = function () {

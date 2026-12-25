@@ -37,6 +37,7 @@ const Chat = sequelize.define('Chat', {
   },
 }, {
   timestamps: true,
+  tableName: 'chats',
   indexes: [
     { unique: true, fields: ['contactId', 'whatsappAccountId'] },
   ],

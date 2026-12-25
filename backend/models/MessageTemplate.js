@@ -63,6 +63,7 @@ const MessageTemplate = sequelize.define('MessageTemplate', {
   },
 }, {
   timestamps: true,
+  tableName: 'messagetemplates',
 });
 
 module.exports = MessageTemplate;

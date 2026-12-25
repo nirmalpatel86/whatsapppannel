@@ -25,6 +25,7 @@ const ImpersonationLog = sequelize.define('ImpersonationLog', {
   },
 }, {
   timestamps: true,
+  tableName: 'impersonationlogs',
 });
 
 module.exports = ImpersonationLog;

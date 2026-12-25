@@ -28,6 +28,7 @@ const DeductionRate = coreSequelize.define('DeductionRate', {
   },
 }, {
   timestamps: true,
+  tableName: 'deductionrates',
   indexes: [
     { unique: true, fields: ['userId', 'portal'] },
   ],

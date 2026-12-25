@@ -40,6 +40,7 @@ const User = sequelize.define('User', {
   },
 }, {
   timestamps: true,
+  tableName: 'users',
   indexes: [
     { fields: ['coreUserId'] },
   ],

@@ -92,6 +92,7 @@ const Contact = sequelize.define('Contact', {
   },
 }, {
   timestamps: true,
+  tableName: 'contacts',
   indexes: [
     { unique: true, fields: ['companyId', 'phone'] },
   ],

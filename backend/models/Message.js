@@ -65,6 +65,7 @@ const Message = sequelize.define('Message', {
   },
 }, {
   timestamps: true,
+  tableName: 'messages',
   indexes: [
     { fields: ['chatId'] },
     { fields: ['waMessageId'] },
