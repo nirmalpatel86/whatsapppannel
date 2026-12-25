@@ -7,5 +7,7 @@ router.get('/', templateController.list);
 router.post('/', authorize('super_admin', 'admin', 'reseller'), templateController.create);
 router.put('/:id', authorize('super_admin', 'admin', 'reseller'), templateController.update);
 router.delete('/:id', authorize('super_admin', 'admin', 'reseller'), templateController.delete);
+router.post('/:id/submit', authorize('super_admin', 'admin', 'reseller'), templateController.submit);
+router.post('/sync', authorize('super_admin', 'admin', 'reseller'), templateController.sync);
 
 module.exports = router;

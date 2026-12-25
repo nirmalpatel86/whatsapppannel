@@ -1,4 +1,6 @@
-const { BmTransaction, BmWallet, BmUser } = require('../../models/bulkmail');
+const { Transaction, CoreUser } = require('../../models/core');
+const { BmUser } = require('../../models/bulkmail');
+const bmWalletService = require('../../services/bmWalletService');
 const { Op } = require('sequelize');
 const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
 
@@ -19,10 +21,9 @@ exports.list = async (req, res) => {
       return res.status(403).json({ error: 'Access denied' });
     }
 
-    const wallet = await BmWallet.findOne({ where: { userId: targetUserId } });
-    if (!wallet) return res.json({ transactions: [], total: 0, page: 1, totalPages: 0 });
+    const wallet = await bmWalletService.getOrCreateWallet(targetUserId);
 
-    const where = { walletId: wallet.id };
+    const where = { walletId: wallet.id, portal: 'bulkmail' };
     if (type) where.type = type;
     if (startDate || endDate) {
       where.createdAt = {};
@@ -30,10 +31,10 @@ exports.list = async (req, res) => {
       if (endDate) where.createdAt[Op.lte] = new Date(endDate);
     }
 
-    const transactions = await BmTransaction.findAndCountAll({
+    const transactions = await Transaction.findAndCountAll({
       where,
       include: [
-        { model: BmUser, as: 'performer', attributes: ['id', 'name', 'email', 'role'] },
+        { model: CoreUser, as: 'performer', attributes: ['id', 'name', 'email', 'role'] },
       ],
       order: [['createdAt', 'DESC']],
       limit: parseInt(limit),

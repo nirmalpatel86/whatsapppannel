@@ -1,7 +1,7 @@
 const { DataTypes } = require('sequelize');
-const bulkmailSequelize = require('../../config/bulkmailDatabase');
+const coreSequelize = require('../../config/coreDatabase');
 
-const BmTransaction = bulkmailSequelize.define('BmTransaction', {
+const Transaction = coreSequelize.define('Transaction', {
   id: {
     type: DataTypes.INTEGER,
     primaryKey: true,
@@ -14,6 +14,10 @@ const BmTransaction = bulkmailSequelize.define('BmTransaction', {
   userId: {
     type: DataTypes.INTEGER,
     allowNull: false,
+  },
+  portal: {
+    type: DataTypes.ENUM('whatsapp', 'sms', 'bulkmail'),
+    allowNull: true,
   },
   type: {
     type: DataTypes.ENUM('recharge', 'deduction', 'refund'),
@@ -37,12 +41,21 @@ const BmTransaction = bulkmailSequelize.define('BmTransaction', {
     type: DataTypes.STRING,
     allowNull: true,
   },
+  // Loose reference to the portal-local message/campaign row (no cross-db FK).
+  messageId: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+  },
   campaignId: {
     type: DataTypes.INTEGER,
     allowNull: true,
   },
-  emailCount: {
-    type: DataTypes.INTEGER,
+  messageCategory: {
+    type: DataTypes.STRING,
+    allowNull: true,
+  },
+  recipientPhone: {
+    type: DataTypes.STRING,
     allowNull: true,
   },
   performedBy: {
@@ -55,13 +68,13 @@ const BmTransaction = bulkmailSequelize.define('BmTransaction', {
   },
 }, {
   timestamps: true,
-  tableName: 'bm_transactions',
   indexes: [
     { fields: ['walletId'] },
     { fields: ['userId'] },
+    { fields: ['portal'] },
     { fields: ['type'] },
     { fields: ['createdAt'] },
   ],
 });
 
-module.exports = BmTransaction;
+module.exports = Transaction;

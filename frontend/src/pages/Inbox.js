@@ -374,7 +374,7 @@ const Inbox = () => {
   });
 
   return (
-    <div style={{ display: 'flex', height: '100vh', background: '#f1f5f9' }}>
+    <div style={{ display: 'flex', height: '100%', background: '#f1f5f9' }}>
       {/* Chat list */}
       <div style={styles.chatList}>
         <div style={styles.chatListHeader}>

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect } from 'react';
 import api from '../services/api';
 import { connectSocket, disconnectSocket } from '../services/socket';
 
@@ -12,19 +12,11 @@ const SERVICE_API_PREFIX = {
   bulkmail: '/bulkmail/auth',
 };
 
-const ALL_SERVICES = ['whatsapp', 'sms', 'bulkmail'];
-const sessionKey = (service) => `session_${service}`;
-
-const readCachedServices = () => ALL_SERVICES.filter(s => !!localStorage.getItem(sessionKey(s)));
-
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeService, setActiveService] = useState(localStorage.getItem('activeService') || 'whatsapp');
   const [isImpersonating, setIsImpersonating] = useState(!!localStorage.getItem('impersonatorToken'));
-  const [cachedServices, setCachedServices] = useState(readCachedServices());
-
-  const refreshCachedServices = useCallback(() => setCachedServices(readCachedServices()), []);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -49,12 +41,6 @@ export const AuthProvider = ({ children }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Saves a service's token/user as its standing session, so switching back to it later needs no re-login.
-  const saveSession = (service, token, sessionUser) => {
-    localStorage.setItem(sessionKey(service), JSON.stringify({ token, user: sessionUser }));
-    refreshCachedServices();
-  };
-
   const activateSession = (service, token, sessionUser) => {
     localStorage.setItem('token', token);
     localStorage.setItem('user', JSON.stringify(sessionUser));
@@ -68,23 +54,26 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const login = async (phone, password, service = 'whatsapp') => {
-    const prefix = SERVICE_API_PREFIX[service];
-    const res = await api.post(`${prefix}/login`, { phone, password });
-    const { token, user: loggedInUser } = res.data;
-    saveSession(service, token, loggedInUser);
+  // Single login for all three portals — the backend picks whichever one the person
+  // already has access to (see POST /core/login) instead of the caller naming one.
+  // Returns { noAccess: true, coreToken, user } when they have no portal access yet, so
+  // the caller (Login page) can offer to request one instead of landing on a dashboard.
+  const login = async (phone, password) => {
+    const res = await api.post('/core/login', { phone, password });
+    if (res.data.noAccess) {
+      return { noAccess: true, coreToken: res.data.coreToken, user: res.data.user };
+    }
+    const { token, user: loggedInUser, service } = res.data;
     activateSession(service, token, loggedInUser);
-    return loggedInUser;
+    return { noAccess: false, service, user: loggedInUser };
   };
 
   const updateProfile = async (updates) => {
     const prefix = SERVICE_API_PREFIX[activeService];
     const res = await api.put(`${prefix}/me`, updates);
     const updatedUser = res.data.user;
-    const token = localStorage.getItem('token');
     setUser(updatedUser);
     localStorage.setItem('user', JSON.stringify(updatedUser));
-    saveSession(activeService, token, updatedUser);
     return updatedUser;
   };
 
@@ -92,44 +81,37 @@ export const AuthProvider = ({ children }) => {
     const prefix = SERVICE_API_PREFIX[service];
     const res = await api.post(`${prefix}/register`, { name, phone, password, companyName });
     const { token, user: registeredUser } = res.data;
-    saveSession(service, token, registeredUser);
     activateSession(service, token, registeredUser);
     return registeredUser;
   };
 
-  // Switches to a service we already have a cached session for, re-validating the token first.
-  // Returns { ok: true } on success, or { ok: false, needsLogin: true } if there's no usable session —
-  // the caller (UI) should then route to /login for that service.
+  // Moves to another portal the person already has access to, with no re-login — the
+  // backend checks PortalAccess for the shared account behind the current token and
+  // hands back a token scoped to the new portal. The caller (DashboardLayout) only calls
+  // this once it already knows the portal is accessible (accessiblePortals); it offers a
+  // "request access" action for the rest, so a failure here is just an unexpected race.
+  // Returns { ok: true } on success, or { ok: false, error } otherwise.
   const switchService = async (service) => {
     if (service === activeService) return { ok: true };
-
-    const cachedRaw = localStorage.getItem(sessionKey(service));
-    if (!cachedRaw) return { ok: false, needsLogin: true };
 
     const prevToken = localStorage.getItem('token');
     const prevUser = localStorage.getItem('user');
     const prevService = activeService;
 
     try {
-      const { token } = JSON.parse(cachedRaw);
-      localStorage.setItem('token', token); // so the api interceptor sends this token for the /me check below
-      const prefix = SERVICE_API_PREFIX[service];
-      const res = await api.get(`${prefix}/me`);
-      saveSession(service, token, res.data.user);
-      activateSession(service, token, res.data.user);
+      const res = await api.post('/core/switch-portal', { portal: service });
+      const { token, user: switchedUser } = res.data;
+      activateSession(service, token, switchedUser);
       return { ok: true };
     } catch (err) {
-      localStorage.removeItem(sessionKey(service));
-      refreshCachedServices();
       localStorage.setItem('token', prevToken);
       localStorage.setItem('user', prevUser);
       localStorage.setItem('activeService', prevService);
-      return { ok: false, needsLogin: true };
+      return { ok: false, error: err.response?.data?.error };
     }
   };
 
   const logout = () => {
-    ALL_SERVICES.forEach(s => localStorage.removeItem(sessionKey(s)));
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     localStorage.removeItem('activeService');
@@ -139,7 +121,6 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
     setActiveService('whatsapp');
     setIsImpersonating(false);
-    setCachedServices([]);
     disconnectSocket();
   };
 
@@ -189,7 +170,7 @@ export const AuthProvider = ({ children }) => {
     <AuthContext.Provider value={{
       user, login, register, logout, loading, activeService, setActiveService, updateProfile,
       impersonate, stopImpersonation, isImpersonating,
-      switchService, cachedServices,
+      switchService, accessiblePortals: user?.portals || [],
     }}>
       {children}
     </AuthContext.Provider>

@@ -139,7 +139,7 @@ const SmsTemplates = () => {
           </div>
           <div style={{ ...styles.field, marginBottom: 14 }}>
             <label style={styles.label}>Message Body *</label>
-            <textarea value={form.body} onChange={e => setForm(f => ({ ...f, body: e.target.value }))} style={{ ...styles.input, minHeight: 100, resize: 'vertical' }} placeholder="Type your template message..." />
+            <textarea value={form.body} onChange={e => setForm(f => ({ ...f, body: e.target.value }))} style={{ ...styles.input, minHeight: 100, resize: 'vertical' }} placeholder="Type your template message... use {#name#} style placeholders for personalized campaigns" />
             <div style={{ fontSize: 13, color: '#9ca3af', marginTop: 4 }}>{form.body.length} chars</div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 14 }}>

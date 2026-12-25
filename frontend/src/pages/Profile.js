@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import alert from '../utils/alert';
-import { FiUser, FiMail, FiPhone, FiLock, FiSave } from 'react-icons/fi';
+import { FiUser, FiMail, FiPhone, FiLock, FiSave, FiCalendar, FiMapPin } from 'react-icons/fi';
 
 const SERVICE_COLORS = {
   whatsapp: '#3B82F6',
@@ -15,6 +15,8 @@ const Profile = () => {
 
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
+  const [dateOfBirth, setDateOfBirth] = useState(user?.dateOfBirth || '');
+  const [personalAddress, setPersonalAddress] = useState(user?.personalAddress || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -32,7 +34,7 @@ const Profile = () => {
       return;
     }
 
-    const payload = { name, email };
+    const payload = { name, email, dateOfBirth, personalAddress };
     if (newPassword) {
       payload.password = newPassword;
       payload.currentPassword = currentPassword;
@@ -96,6 +98,14 @@ const Profile = () => {
 
           <Field label="Mobile Number" icon={FiPhone}>
             <input value={user?.phone || ''} disabled style={{ ...inputStyle, color: '#9ca3af', cursor: 'not-allowed' }} />
+          </Field>
+
+          <Field label="Date of Birth" icon={FiCalendar}>
+            <input type="date" value={dateOfBirth || ''} onChange={e => setDateOfBirth(e.target.value)} style={inputStyle} />
+          </Field>
+
+          <Field label="Address" icon={FiMapPin}>
+            <input value={personalAddress} onChange={e => setPersonalAddress(e.target.value)} style={inputStyle} placeholder="House no, street, city, state, PIN" />
           </Field>
         </div>
 

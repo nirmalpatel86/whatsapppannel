@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
 import alert from '../../utils/alert';
-import { FiPlus, FiTrash2, FiEdit2, FiX, FiWifi } from 'react-icons/fi';
+import { FiPlus, FiTrash2, FiEdit2, FiX, FiWifi, FiCopy } from 'react-icons/fi';
 
 const ACCENT = '#3B82F6';
 
@@ -10,7 +10,8 @@ const SmsRoutes = () => {
   const [showCreate, setShowCreate] = useState(false);
   const [editItem, setEditItem] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState({ name: '', routeType: 'transactional', smscId: '', apiUrl: '', apiUsername: '', apiPassword: '', dlrUrl: '', costPerSms: '0' });
+  const [dlrWebhookUrl, setDlrWebhookUrl] = useState('');
+  const [form, setForm] = useState({ name: '', routeType: 'transactional', smscId: '', apiUrl: '', apiUsername: '', apiPassword: '', dlrUrl: '', dlrIdRegex: '', costPerSms: '0' });
 
   const fetchRoutes = useCallback(async () => {
     try {
@@ -23,9 +24,12 @@ const SmsRoutes = () => {
     }
   }, []);
 
-  useEffect(() => { fetchRoutes(); }, [fetchRoutes]);
+  useEffect(() => {
+    fetchRoutes();
+    api.get('/sms/routes/dlr-info').then(res => setDlrWebhookUrl(res.data.dlrWebhookUrl || '')).catch(() => {});
+  }, [fetchRoutes]);
 
-  const resetForm = () => setForm({ name: '', routeType: 'transactional', smscId: '', apiUrl: '', apiUsername: '', apiPassword: '', dlrUrl: '', costPerSms: '0' });
+  const resetForm = () => setForm({ name: '', routeType: 'transactional', smscId: '', apiUrl: '', apiUsername: '', apiPassword: '', dlrUrl: '', dlrIdRegex: '', costPerSms: '0' });
 
   const createRoute = async () => {
     if (!form.name || !form.routeType) { alert.error('Name and type are required'); return; }
@@ -40,7 +44,7 @@ const SmsRoutes = () => {
 
   const openEdit = (r) => {
     setEditItem(r);
-    setForm({ name: r.name, routeType: r.routeType, smscId: r.smscId || '', apiUrl: r.apiUrl || '', apiUsername: r.apiUsername || '', apiPassword: '', dlrUrl: r.dlrUrl || '', costPerSms: String(r.costPerSms || 0) });
+    setForm({ name: r.name, routeType: r.routeType, smscId: r.smscId || '', apiUrl: r.apiUrl || '', apiUsername: r.apiUsername || '', apiPassword: '', dlrUrl: r.dlrUrl || '', dlrIdRegex: r.dlrIdRegex || '', costPerSms: String(r.costPerSms || 0) });
     setShowCreate(false);
   };
 
@@ -115,8 +119,23 @@ const SmsRoutes = () => {
         </div>
       </div>
       <div style={styles.field}>
-        <label style={styles.label}>DLR URL</label>
-        <input value={form.dlrUrl} onChange={e => setForm({ ...form, dlrUrl: e.target.value })} style={styles.input} placeholder="Delivery report callback URL" />
+        <label style={styles.label}>DLR URL (tell the carrier to call this)</label>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input value={dlrWebhookUrl} readOnly style={{ ...styles.input, background: '#f3f4f6', color: '#6b7280' }} />
+          {dlrWebhookUrl && (
+            <button type="button" onClick={() => navigator.clipboard?.writeText(dlrWebhookUrl)} style={styles.copyBtn} title="Copy"><FiCopy size={14} /></button>
+          )}
+        </div>
+        <div style={{ fontSize: 13, color: '#9ca3af', marginTop: 4 }}>Give this URL to the carrier as the delivery-report callback for every route — it's shared across all routes.</div>
+      </div>
+      <div style={styles.field}>
+        <label style={styles.label}>Legacy "DLR URL" field (optional, informational)</label>
+        <input value={form.dlrUrl} onChange={e => setForm({ ...form, dlrUrl: e.target.value })} style={styles.input} placeholder="Carrier's own DLR documentation/URL, if you want to note it" />
+      </div>
+      <div style={styles.field}>
+        <label style={styles.label}>DLR Message-ID Regex (advanced, optional)</label>
+        <input value={form.dlrIdRegex} onChange={e => setForm({ ...form, dlrIdRegex: e.target.value })} style={styles.input} placeholder="e.g. ^OK:(\w+)$" />
+        <div style={{ fontSize: 13, color: '#9ca3af', marginTop: 4 }}>One capture group that pulls the carrier's message id out of its send-API response text. Leave blank to use the raw response as-is.</div>
       </div>
       </div>
       <div style={styles.modalFooter}>
@@ -199,6 +218,7 @@ const styles = {
   input: { width: '100%', padding: '10px 12px', border: '1px solid #e5e7eb', borderRadius: 10, fontSize: 16, outline: 'none', boxSizing: 'border-box', background: '#f9fafb' },
   card: { background: 'white', borderRadius: 14, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)', border: '1px solid #e5e7eb' },
   actionBtn: { display: 'flex', alignItems: 'center', gap: 4, padding: '6px 12px', background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, cursor: 'pointer', fontSize: 15, fontWeight: 500 },
+  copyBtn: { display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 12px', background: '#f3f4f6', border: '1px solid #e5e7eb', borderRadius: 10, cursor: 'pointer' },
 };
 
 export default SmsRoutes;

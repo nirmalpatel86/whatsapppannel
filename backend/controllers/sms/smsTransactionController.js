@@ -1,4 +1,6 @@
-const { SmsTransaction, SmsWallet, SmsUser } = require('../../models/sms');
+const { Transaction, CoreUser } = require('../../models/core');
+const { SmsUser } = require('../../models/sms');
+const smsWalletService = require('../../services/smsWalletService');
 const { Op } = require('sequelize');
 const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
 
@@ -20,10 +22,9 @@ exports.list = async (req, res) => {
       return res.status(403).json({ error: 'Access denied' });
     }
 
-    const wallet = await SmsWallet.findOne({ where: { userId: targetUserId } });
-    if (!wallet) return res.json({ transactions: [], total: 0, page: 1, totalPages: 0 });
+    const wallet = await smsWalletService.getOrCreateWallet(targetUserId);
 
-    const where = { walletId: wallet.id };
+    const where = { walletId: wallet.id, portal: 'sms' };
     if (type) where.type = type;
     if (startDate || endDate) {
       where.createdAt = {};
@@ -31,10 +32,10 @@ exports.list = async (req, res) => {
       if (endDate) where.createdAt[Op.lte] = new Date(endDate);
     }
 
-    const transactions = await SmsTransaction.findAndCountAll({
+    const transactions = await Transaction.findAndCountAll({
       where,
       include: [
-        { model: SmsUser, as: 'performer', attributes: ['id', 'name', 'email', 'role'] },
+        { model: CoreUser, as: 'performer', attributes: ['id', 'name', 'email', 'role'] },
       ],
       order: [['createdAt', 'DESC']],
       limit: parseInt(limit),

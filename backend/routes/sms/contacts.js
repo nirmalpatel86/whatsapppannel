@@ -12,6 +12,7 @@ router.post('/bulk-import', upload.single('file'), smsContactController.bulkImpo
 router.post('/bulk-delete', smsContactController.bulkDelete);
 router.get('/blocklist', smsContactController.getBlocklist);
 router.post('/blocklist', smsContactController.addToBlocklist);
+router.post('/blocklist/bulk-import', upload.single('file'), smsContactController.bulkImportBlocklist);
 router.delete('/blocklist/:id', smsContactController.removeFromBlocklist);
 router.get('/:id', smsContactController.get);
 router.put('/:id', smsContactController.update);

@@ -1,18 +1,15 @@
-const { SmsWallet, SmsTransaction, SmsUser } = require('../../models/sms');
+const { SmsUser } = require('../../models/sms');
+const { CoreUser } = require('../../models/core');
+const smsWalletService = require('../../services/smsWalletService');
 const { Op } = require('sequelize');
 const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { batchLoadIdentities, mergeForResponse } = require('../../services/coreIdentity');
 
-async function getOrCreateWallet(userId) {
-  let wallet = await SmsWallet.findOne({ where: { userId } });
-  if (!wallet) {
-    wallet = await SmsWallet.create({ userId, balance: 0 });
-  }
-  return wallet;
-}
+const PORTAL = 'sms';
 
 exports.getMyWallet = async (req, res) => {
   try {
-    const wallet = await getOrCreateWallet(req.user.id);
+    const wallet = await smsWalletService.getOrCreateWallet(req.user.id);
     res.json({ wallet });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -32,8 +29,10 @@ exports.getWallet = async (req, res) => {
       }
     }
 
-    const wallet = await getOrCreateWallet(userId);
-    res.json({ wallet, user: targetUser.toJSON() });
+    const wallet = await smsWalletService.getOrCreateWallet(userId);
+    const identities = await batchLoadIdentities([targetUser.coreUserId], PORTAL);
+    const identity = identities.get(targetUser.coreUserId);
+    res.json({ wallet, user: identity ? mergeForResponse(targetUser, identity) : targetUser.toJSON() });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -55,27 +54,18 @@ exports.recharge = async (req, res) => {
       if (!visibleCompanyIds.includes(targetUser.companyId)) {
         return res.status(403).json({ error: 'You can only recharge users in your own scope' });
       }
-      if (req.user.role === 'reseller' && targetUser.role !== 'user') {
-        return res.status(403).json({ error: 'Resellers can only recharge their users' });
+      if (req.user.role === 'reseller') {
+        const targetCoreUser = await CoreUser.findByPk(targetUser.coreUserId);
+        if (!targetCoreUser || targetCoreUser.role !== 'user') {
+          return res.status(403).json({ error: 'Resellers can only recharge their users' });
+        }
       }
     }
 
-    const wallet = await getOrCreateWallet(userId);
-    const newBalance = wallet.balance + parseFloat(amount);
-
-    await wallet.update({
-      balance: newBalance,
-      totalRecharged: wallet.totalRecharged + parseFloat(amount),
-    });
-
-    const transaction = await SmsTransaction.create({
-      walletId: wallet.id,
-      userId: parseInt(userId),
-      type: 'recharge',
-      amount: parseFloat(amount),
-      balanceAfter: newBalance,
-      description: reference ? `Recharge: ${reference}` : 'Wallet recharge',
-      performedBy: req.user.id,
+    const { wallet, transaction } = await smsWalletService.recharge({
+      targetUserId: userId,
+      amount,
+      performedById: req.user.id,
       reference,
     });
 
@@ -88,22 +78,32 @@ exports.recharge = async (req, res) => {
 exports.getRechargeableUsers = async (req, res) => {
   try {
     let where = {};
+    const allowedRoles = req.user.role === 'super_admin'
+      ? ['admin', 'reseller', 'user']
+      : (req.user.role === 'reseller' ? ['user'] : ['reseller', 'user']);
 
-    if (req.user.role === 'super_admin') {
-      where.role = { [Op.in]: ['admin', 'reseller', 'user'] };
-    } else {
+    if (req.user.role !== 'super_admin') {
       where.companyId = { [Op.in]: await getVisibleCompanyIds(SmsUser, req.user) };
-      where.role = req.user.role === 'reseller' ? 'user' : { [Op.in]: ['reseller', 'user'] };
     }
 
-    const users = await SmsUser.findAll({
-      where: { ...where, isActive: true },
-      attributes: ['id', 'name', 'email', 'role', 'companyId'],
-      include: [{ model: SmsWallet, attributes: ['balance'] }],
-      order: [['name', 'ASC']],
-    });
+    const rows = await SmsUser.findAll({ where, attributes: ['id', 'companyId', 'coreUserId'] });
+    const identities = await batchLoadIdentities(rows.map((r) => r.coreUserId), PORTAL);
 
-    res.json({ users });
+    const usersWithBalance = await Promise.all(
+      rows
+        .filter((r) => {
+          const identity = identities.get(r.coreUserId);
+          return identity && identity.fields.isActive && allowedRoles.includes(identity.coreUser.role);
+        })
+        .map(async (r) => {
+          const identity = identities.get(r.coreUserId);
+          const wallet = await smsWalletService.getOrCreateWallet(r.id);
+          return { ...mergeForResponse(r, identity), Wallet: { balance: wallet.balance } };
+        })
+    );
+    usersWithBalance.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+    res.json({ users: usersWithBalance });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -111,7 +111,7 @@ exports.getRechargeableUsers = async (req, res) => {
 
 exports.checkBalance = async (req, res) => {
   try {
-    const wallet = await getOrCreateWallet(req.user.id);
+    const wallet = await smsWalletService.getOrCreateWallet(req.user.id);
     res.json({ balance: wallet.balance });
   } catch (err) {
     res.status(500).json({ error: err.message });

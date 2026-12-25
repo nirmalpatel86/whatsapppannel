@@ -35,6 +35,13 @@ const SmsRoute = smsSequelize.define('SmsRoute', {
     type: DataTypes.TEXT,
     allowNull: true,
   },
+  // Optional regex (one capture group) to pull the carrier's own message id out of its
+  // raw send-API response text, e.g. "^OK:(\\w+)$". Left null, the trimmed response
+  // body itself (truncated to fit) is used as the id the DLR webhook matches against.
+  dlrIdRegex: {
+    type: DataTypes.STRING(255),
+    allowNull: true,
+  },
   costPerSms: {
     type: DataTypes.DECIMAL(10, 4),
     defaultValue: 0,

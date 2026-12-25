@@ -1,5 +1,12 @@
 const { SmsRoute } = require('../../models/sms');
 
+// Static — every client's carrier/SMSC is told to point its DLR callback at this one
+// shared URL; SmsCampaignMessage.providerMessageId is what disambiguates the message.
+exports.dlrInfo = (req, res) => {
+  const host = `${req.protocol}://${req.get('host')}`;
+  res.json({ dlrWebhookUrl: `${host}/api/sms/dlr` });
+};
+
 exports.list = async (req, res) => {
   try {
     const where = {};
@@ -24,12 +31,12 @@ exports.get = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const { name, routeType, smscId, apiUrl, apiUsername, apiPassword, dlrUrl, costPerSms } = req.body;
+    const { name, routeType, smscId, apiUrl, apiUsername, apiPassword, dlrUrl, dlrIdRegex, costPerSms } = req.body;
     if (!name || !routeType) {
       return res.status(400).json({ error: 'Name and route type are required' });
     }
     const route = await SmsRoute.create({
-      name, routeType, smscId, apiUrl, apiUsername, apiPassword, dlrUrl,
+      name, routeType, smscId, apiUrl, apiUsername, apiPassword, dlrUrl, dlrIdRegex,
       costPerSms: costPerSms || 0,
     });
     res.status(201).json({ route });
@@ -42,7 +49,7 @@ exports.update = async (req, res) => {
   try {
     const route = await SmsRoute.findByPk(req.params.id);
     if (!route) return res.status(404).json({ error: 'Route not found' });
-    const { name, routeType, smscId, apiUrl, apiUsername, apiPassword, dlrUrl, costPerSms, isActive } = req.body;
+    const { name, routeType, smscId, apiUrl, apiUsername, apiPassword, dlrUrl, dlrIdRegex, costPerSms, isActive } = req.body;
     await route.update({
       ...(name && { name }),
       ...(routeType && { routeType }),
@@ -51,6 +58,7 @@ exports.update = async (req, res) => {
       ...(apiUsername !== undefined && { apiUsername }),
       ...(apiPassword !== undefined && { apiPassword }),
       ...(dlrUrl !== undefined && { dlrUrl }),
+      ...(dlrIdRegex !== undefined && { dlrIdRegex }),
       ...(costPerSms !== undefined && { costPerSms }),
       ...(isActive !== undefined && { isActive }),
     });

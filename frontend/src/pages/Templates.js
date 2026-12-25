@@ -1,20 +1,27 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import alert from '../utils/alert';
-import { FiPlus, FiTrash2, FiFileText, FiX } from 'react-icons/fi';
+import { FiPlus, FiTrash2, FiFileText, FiX, FiUploadCloud, FiRefreshCw } from 'react-icons/fi';
 
 const Templates = () => {
   const [templates, setTemplates] = useState([]);
+  const [officialAccounts, setOfficialAccounts] = useState([]);
   const [showCreate, setShowCreate] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [submittingId, setSubmittingId] = useState(null);
+  const [syncingAccountId, setSyncingAccountId] = useState(null);
   const [form, setForm] = useState({
-    name: '', language: 'en', category: 'marketing', body: '', header: '', footer: '',
+    name: '', language: 'en', category: 'marketing', body: '', header: '', footer: '', whatsappAccountId: '',
   });
 
   const fetchTemplates = useCallback(async () => {
     try {
-      const res = await api.get('/templates');
-      setTemplates(res.data.templates);
+      const [tplRes, accRes] = await Promise.all([
+        api.get('/templates'),
+        api.get('/whatsapp/accounts'),
+      ]);
+      setTemplates(tplRes.data.templates);
+      setOfficialAccounts(accRes.data.accounts.filter(a => a.provider === 'meta_cloud'));
     } catch (err) {
       alert.error('Failed to load templates');
     } finally {
@@ -30,10 +37,10 @@ const Templates = () => {
       return;
     }
     try {
-      await api.post('/templates', form);
+      await api.post('/templates', { ...form, whatsappAccountId: form.whatsappAccountId || null });
       alert.success('Template created');
       setShowCreate(false);
-      setForm({ name: '', language: 'en', category: 'marketing', body: '', header: '', footer: '' });
+      setForm({ name: '', language: 'en', category: 'marketing', body: '', header: '', footer: '', whatsappAccountId: '' });
       fetchTemplates();
     } catch (err) {
       alert.error('Failed to create');
@@ -48,6 +55,32 @@ const Templates = () => {
       fetchTemplates();
     } catch (err) {
       alert.error('Failed to delete');
+    }
+  };
+
+  const submitTemplate = async (id) => {
+    setSubmittingId(id);
+    try {
+      await api.post(`/templates/${id}/submit`);
+      alert.success('Submitted to Meta for approval');
+      fetchTemplates();
+    } catch (err) {
+      alert.error(err.response?.data?.error || 'Failed to submit template');
+    } finally {
+      setSubmittingId(null);
+    }
+  };
+
+  const syncTemplates = async (whatsappAccountId) => {
+    setSyncingAccountId(whatsappAccountId);
+    try {
+      const res = await api.post('/templates/sync', { whatsappAccountId });
+      alert.success(res.data.message || 'Synced');
+      fetchTemplates();
+    } catch (err) {
+      alert.error(err.response?.data?.error || 'Failed to sync templates');
+    } finally {
+      setSyncingAccountId(null);
     }
   };
 
@@ -66,6 +99,22 @@ const Templates = () => {
           <FiPlus size={18} /> New Template
         </button>
       </div>
+
+      {officialAccounts.length > 0 && (
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 20, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 14, color: '#6b7280' }}>Pull latest approval status from Meta:</span>
+          {officialAccounts.map(acc => (
+            <button
+              key={acc.id}
+              onClick={() => syncTemplates(acc.id)}
+              disabled={syncingAccountId === acc.id}
+              style={{ ...styles.actionBtn, opacity: syncingAccountId === acc.id ? 0.6 : 1 }}
+            >
+              <FiRefreshCw size={14} /> Sync {acc.name}
+            </button>
+          ))}
+        </div>
+      )}
 
       {showCreate && (
         <div style={styles.createPanel}>
@@ -93,6 +142,15 @@ const Templates = () => {
                 <option value="marketing">Marketing</option>
                 <option value="utility">Utility</option>
                 <option value="authentication">Authentication</option>
+              </select>
+            </div>
+            <div style={styles.field}>
+              <label style={styles.label}>Official WhatsApp Account</label>
+              <select value={form.whatsappAccountId} onChange={(e) => setForm({ ...form, whatsappAccountId: e.target.value })} style={styles.input}>
+                <option value="">Draft only (not linked yet)</option>
+                {officialAccounts.map(acc => (
+                  <option key={acc.id} value={acc.id}>{acc.name} ({acc.phone || 'unconnected'})</option>
+                ))}
               </select>
             </div>
           </div>
@@ -138,6 +196,18 @@ const Templates = () => {
             </div>
             {tpl.footer && <div style={{ fontSize: 14, color: '#9ca3af' }}>{tpl.footer}</div>}
             <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              {tpl.status === 'draft' && tpl.whatsappAccountId && (
+                <button
+                  onClick={() => submitTemplate(tpl.id)}
+                  disabled={submittingId === tpl.id}
+                  style={{ ...styles.actionBtn, color: '#2563eb', opacity: submittingId === tpl.id ? 0.6 : 1 }}
+                >
+                  <FiUploadCloud size={14} /> {submittingId === tpl.id ? 'Submitting...' : 'Submit to Meta'}
+                </button>
+              )}
+              {tpl.status === 'draft' && !tpl.whatsappAccountId && (
+                <span style={{ fontSize: 13, color: '#9ca3af', alignSelf: 'center' }}>Link an official account to submit for approval</span>
+              )}
               <button onClick={() => deleteTemplate(tpl.id)} style={{ ...styles.actionBtn, color: '#ef4444' }}>
                 <FiTrash2 size={14} /> Delete
               </button>

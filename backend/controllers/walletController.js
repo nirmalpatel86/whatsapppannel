@@ -1,7 +1,11 @@
-const { Wallet, Transaction, User } = require('../models');
+const { User } = require('../models');
+const { Transaction, CoreUser } = require('../models/core');
 const walletService = require('../services/walletService');
 const { Op } = require('sequelize');
 const { getVisibleCompanyIds } = require('../utils/scopeHelper');
+const { batchLoadIdentities, mergeForResponse } = require('../services/coreIdentity');
+
+const PORTAL = 'whatsapp';
 
 exports.getMyWallet = async (req, res) => {
   try {
@@ -26,7 +30,9 @@ exports.getWallet = async (req, res) => {
     }
 
     const wallet = await walletService.getOrCreateWallet(userId);
-    res.json({ wallet, user: targetUser.toJSON() });
+    const identities = await batchLoadIdentities([targetUser.coreUserId], PORTAL);
+    const identity = identities.get(targetUser.coreUserId);
+    res.json({ wallet, user: identity ? mergeForResponse(targetUser, identity) : targetUser.toJSON() });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -49,8 +55,11 @@ exports.recharge = async (req, res) => {
       if (!visibleCompanyIds.includes(targetUser.companyId)) {
         return res.status(403).json({ error: 'You can only recharge users in your own scope' });
       }
-      if (req.user.role === 'reseller' && targetUser.role !== 'user') {
-        return res.status(403).json({ error: 'Resellers can only recharge their users' });
+      if (req.user.role === 'reseller') {
+        const targetCoreUser = await CoreUser.findByPk(targetUser.coreUserId);
+        if (!targetCoreUser || targetCoreUser.role !== 'user') {
+          return res.status(403).json({ error: 'Resellers can only recharge their users' });
+        }
       }
     }
 
@@ -100,7 +109,7 @@ exports.getTransactions = async (req, res) => {
     const transactions = await Transaction.findAndCountAll({
       where,
       include: [
-        { model: User, as: 'performer', attributes: ['id', 'name', 'email', 'role'] },
+        { model: CoreUser, as: 'performer', attributes: ['id', 'name', 'email', 'role'] },
       ],
       order: [['createdAt', 'DESC']],
       limit: parseInt(limit),
@@ -122,24 +131,32 @@ exports.getTransactions = async (req, res) => {
 exports.getRechargeableUsers = async (req, res) => {
   try {
     let where = {};
+    const allowedRoles = req.user.role === 'super_admin'
+      ? ['admin', 'reseller', 'user']
+      : (req.user.role === 'reseller' ? ['user'] : ['reseller', 'user']);
 
-    if (req.user.role === 'super_admin') {
-      // Super admin sees all admins, resellers and users
-      where.role = { [Op.in]: ['admin', 'reseller', 'user'] };
-    } else {
-      // Admin sees their own resellers & users; reseller sees only their own users
+    if (req.user.role !== 'super_admin') {
       where.companyId = { [Op.in]: await getVisibleCompanyIds(User, req.user) };
-      where.role = req.user.role === 'reseller' ? 'user' : { [Op.in]: ['reseller', 'user'] };
     }
 
-    const users = await User.findAll({
-      where: { ...where, isActive: true },
-      attributes: ['id', 'name', 'email', 'role', 'companyId'],
-      include: [{ model: Wallet, attributes: ['balance'] }],
-      order: [['name', 'ASC']],
-    });
+    const rows = await User.findAll({ where, attributes: ['id', 'companyId', 'coreUserId'] });
+    const identities = await batchLoadIdentities(rows.map((r) => r.coreUserId), PORTAL);
 
-    res.json({ users });
+    const usersWithBalance = await Promise.all(
+      rows
+        .filter((r) => {
+          const identity = identities.get(r.coreUserId);
+          return identity && identity.fields.isActive && allowedRoles.includes(identity.coreUser.role);
+        })
+        .map(async (r) => {
+          const identity = identities.get(r.coreUserId);
+          const wallet = await walletService.getOrCreateWallet(r.id);
+          return { ...mergeForResponse(r, identity), Wallet: { balance: wallet.balance } };
+        })
+    );
+    usersWithBalance.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+    res.json({ users: usersWithBalance });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

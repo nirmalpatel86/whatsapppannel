@@ -229,6 +229,54 @@ exports.addToBlocklist = async (req, res) => {
   }
 };
 
+exports.bulkImportBlocklist = async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'CSV file is required' });
+
+    const companyId = req.user.role === 'super_admin'
+      ? (req.body.companyId || req.user.companyId)
+      : req.user.companyId;
+
+    const csvContent = req.file.buffer.toString('utf-8');
+    const records = parse(csvContent, {
+      columns: true, skip_empty_lines: true, trim: true, bom: true,
+    });
+
+    if (!records.length) return res.status(400).json({ error: 'CSV file is empty' });
+
+    const results = { imported: 0, skipped: 0, errors: [] };
+
+    for (let i = 0; i < records.length; i++) {
+      const row = records[i];
+      try {
+        const phone = (row['Mobile'] || row['Phone'] || row['phone'] || row['mobile'] || '').replace(/\D/g, '');
+        if (!phone) {
+          results.errors.push({ row: i + 2, reason: 'Missing phone number' });
+          results.skipped++;
+          continue;
+        }
+
+        const [, created] = await SmsBlocklist.findOrCreate({
+          where: { companyId, phone },
+          defaults: { reason: row['Reason'] || row['reason'] || 'Bulk import' },
+        });
+        if (created) results.imported++;
+        else results.skipped++;
+      } catch (rowErr) {
+        results.errors.push({ row: i + 2, reason: rowErr.message });
+        results.skipped++;
+      }
+    }
+
+    res.json({
+      message: `Imported ${results.imported} numbers, ${results.skipped} skipped`,
+      ...results, total: records.length,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
 exports.removeFromBlocklist = async (req, res) => {
   try {
     const record = await SmsBlocklist.findByPk(req.params.id);

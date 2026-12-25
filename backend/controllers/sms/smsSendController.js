@@ -1,4 +1,6 @@
-const { SmsWallet, SmsTransaction } = require('../../models/sms');
+const smsWalletService = require('../../services/smsWalletService');
+const { SmsBlocklist, SmsContact } = require('../../models/sms');
+const { Op } = require('sequelize');
 const http = require('http');
 const https = require('https');
 
@@ -62,14 +64,28 @@ exports.sendMessage = async (req, res) => {
       return res.status(400).json({ success: false, error: 'No SMS route configured for this API key' });
     }
 
+    if (apiKeyRecord.SmsSenderId && apiKeyRecord.SmsSenderId.status !== 'approved') {
+      return res.status(400).json({ success: false, error: `Sender ID "${apiKeyRecord.SmsSenderId.senderId}" is not yet approved` });
+    }
+
+    const normalizedTo = String(to).replace(/\D/g, '');
+    const [blocked, dndContact] = await Promise.all([
+      SmsBlocklist.findOne({ where: { companyId: apiKeyRecord.companyId, phone: normalizedTo } }),
+      SmsContact.findOne({ where: { companyId: apiKeyRecord.companyId, phone: normalizedTo, [Op.or]: [{ isDnd: true }, { isBlocked: true }] } }),
+    ]);
+    if (blocked || dndContact) {
+      return res.status(403).json({ success: false, error: 'Recipient is on the DND/blocklist' });
+    }
+
     const isUnicode = /[^\u0000-\u007F]/.test(message);
     const smsCount = calculateSmsCount(message, isUnicode);
-    const costPerSms = parseFloat(route.costPerSms) || 0;
-    const cost = smsCount * costPerSms;
+    const defaultCostPerSms = parseFloat(route.costPerSms) || 0;
+    const perSmsRate = await smsWalletService.getRate(apiKeyRecord.userId, null, defaultCostPerSms);
+    const cost = smsCount * perSmsRate;
 
-    const wallet = await SmsWallet.findOne({ where: { userId: apiKeyRecord.userId } });
-    if (!wallet || wallet.balance < cost) {
-      return res.status(402).json({ success: false, error: 'Insufficient balance', balance: wallet?.balance || 0 });
+    const wallet = await smsWalletService.getOrCreateWallet(apiKeyRecord.userId);
+    if (wallet.balance < cost) {
+      return res.status(402).json({ success: false, error: 'Insufficient balance', balance: wallet.balance });
     }
 
     const params = {
@@ -80,18 +96,13 @@ exports.sendMessage = async (req, res) => {
 
     const response = await sendHttpSms(route.apiUrl, params);
 
-    const newBalance = wallet.balance - cost;
-    await wallet.update({ balance: newBalance, totalSpent: parseFloat(wallet.totalSpent) + cost });
-    await SmsTransaction.create({
-      walletId: wallet.id,
+    const deduction = await smsWalletService.deductForMessage({
       userId: apiKeyRecord.userId,
-      type: 'deduction',
-      amount: cost,
-      balanceAfter: newBalance,
-      description: `API send to ${to}`,
-      smsCount,
-      routeId: route.id,
+      recipientPhone: to,
+      cost,
+      description: `API send to ${to} (${smsCount} SMS, route ${route.id})`,
     });
+
     await apiKeyRecord.update({ lastUsedAt: new Date() });
 
     res.json({
@@ -99,8 +110,8 @@ exports.sendMessage = async (req, res) => {
       message: 'SMS sent successfully',
       to,
       smsCount,
-      cost: cost.toFixed(4),
-      balance: newBalance,
+      cost: deduction.cost.toFixed(4),
+      balance: deduction.wallet.balance,
       providerResponse: response,
     });
   } catch (err) {

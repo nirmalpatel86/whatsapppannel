@@ -1,30 +1,34 @@
--- Schema for sms_panel -- generated from Sequelize models by scripts/generateSchemaSql.js
--- Generated 2026-11-24T16:55:20.519Z
--- Apply with: mysql -u USER -p sms_panel < database/schema/sms_panel.sql
+-- Schema for leadofy_sms -- generated from Sequelize models by scripts/generateSchemaSql.js
+-- Generated 2026-12-25T06:37:31.005Z
+-- Apply with: mysql -u USER -p leadofy_sms < database/schema/sms_panel.sql
 -- Re-run the generator (not sequelize.sync({ alter: true })) whenever models change.
 
-CREATE DATABASE IF NOT EXISTS `sms_panel`;
-USE `sms_panel`;
+CREATE DATABASE IF NOT EXISTS `leadofy_sms`;
+USE `leadofy_sms`;
 
-CREATE TABLE IF NOT EXISTS `sms_users` (`id` INTEGER auto_increment , `name` VARCHAR(255) NOT NULL, `phone` VARCHAR(255) NOT NULL UNIQUE, `email` VARCHAR(255), `password` VARCHAR(255) NOT NULL, `role` ENUM('super_admin', 'admin', 'reseller', 'user') DEFAULT 'user', `companyId` INTEGER, `parentId` INTEGER, `isActive` TINYINT(1) DEFAULT true, `maxUsers` INTEGER DEFAULT 0, `companyName` VARCHAR(255), `address` TEXT, `websiteUrl` VARCHAR(255), `apiKey` TEXT, `entityId` VARCHAR(255), `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS `sms_users` (`id` INTEGER auto_increment , `companyId` INTEGER, `maxUsers` INTEGER DEFAULT 0, `companyName` VARCHAR(255), `address` TEXT, `websiteUrl` VARCHAR(255), `apiKey` TEXT, `entityId` VARCHAR(255), `coreUserId` INTEGER, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, `parentId` INTEGER, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+
+ALTER TABLE `sms_users` ADD INDEX `sms_users_core_user_id` (`coreUserId`);
 
 CREATE TABLE IF NOT EXISTS `sms_companies` (`id` INTEGER auto_increment , `name` VARCHAR(255) NOT NULL, `ownerId` INTEGER NOT NULL, `plan` ENUM('free', 'basic', 'pro', 'enterprise') DEFAULT 'free', `isActive` TINYINT(1) DEFAULT true, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS `sms_routes` (`id` INTEGER auto_increment , `name` VARCHAR(255) NOT NULL, `routeType` ENUM('transactional', 'promotional', 'otp', 'premium') NOT NULL, `smscId` VARCHAR(255), `apiUrl` TEXT, `apiUsername` VARCHAR(255), `apiPassword` VARCHAR(255), `dlrUrl` TEXT, `costPerSms` DECIMAL(10,4) DEFAULT 0, `isActive` TINYINT(1) DEFAULT true, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS `sms_routes` (`id` INTEGER auto_increment , `name` VARCHAR(255) NOT NULL, `routeType` ENUM('transactional', 'promotional', 'otp', 'premium') NOT NULL, `smscId` VARCHAR(255), `apiUrl` TEXT, `apiUsername` VARCHAR(255), `apiPassword` VARCHAR(255), `dlrUrl` TEXT, `dlrIdRegex` VARCHAR(255), `costPerSms` DECIMAL(10,4) DEFAULT 0, `isActive` TINYINT(1) DEFAULT true, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS `sms_sender_ids` (`id` INTEGER auto_increment , `companyId` INTEGER NOT NULL, `senderId` VARCHAR(11) NOT NULL, `routeId` INTEGER, `entityId` VARCHAR(255), `status` ENUM('pending', 'approved', 'rejected') DEFAULT 'pending', `isActive` TINYINT(1) DEFAULT true, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS `sms_templates` (`id` INTEGER auto_increment , `companyId` INTEGER NOT NULL, `createdBy` INTEGER NOT NULL, `name` VARCHAR(255) NOT NULL, `body` MEDIUMTEXT NOT NULL, `senderIdId` INTEGER, `routeId` INTEGER, `dltContentId` VARCHAR(255), `entityId` VARCHAR(255), `templateType` ENUM('transactional', 'promotional', 'otp') DEFAULT 'transactional', `status` ENUM('draft', 'pending', 'approved', 'rejected') DEFAULT 'draft', `isUnicode` TINYINT(1) DEFAULT false, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS `sms_campaigns` (`id` INTEGER auto_increment , `companyId` INTEGER NOT NULL, `createdBy` INTEGER NOT NULL, `name` VARCHAR(255) NOT NULL, `templateId` INTEGER, `senderIdId` INTEGER, `routeId` INTEGER, `message` MEDIUMTEXT, `recipients` JSON NOT NULL, `totalRecipients` INTEGER DEFAULT 0, `sentCount` INTEGER DEFAULT 0, `deliveredCount` INTEGER DEFAULT 0, `failedCount` INTEGER DEFAULT 0, `status` ENUM('draft', 'scheduled', 'running', 'paused', 'completed', 'failed') DEFAULT 'draft', `messageType` ENUM('text', 'unicode', 'flash') DEFAULT 'text', `dltContentId` VARCHAR(255), `entityId` VARCHAR(255), `scheduledAt` DATETIME, `startedAt` DATETIME, `completedAt` DATETIME, `delayBetweenMessages` INTEGER DEFAULT 100, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS `sms_campaigns` (`id` INTEGER auto_increment , `companyId` INTEGER NOT NULL, `createdBy` INTEGER NOT NULL, `name` VARCHAR(255) NOT NULL, `templateId` INTEGER, `senderIdId` INTEGER, `routeId` INTEGER, `message` MEDIUMTEXT, `recipients` JSON NOT NULL, `totalRecipients` INTEGER DEFAULT 0, `sentCount` INTEGER DEFAULT 0, `deliveredCount` INTEGER DEFAULT 0, `failedCount` INTEGER DEFAULT 0, `status` ENUM('draft', 'scheduled', 'running', 'paused', 'completed', 'failed') DEFAULT 'draft', `messageType` ENUM('text', 'unicode', 'flash') DEFAULT 'text', `dltContentId` VARCHAR(255), `entityId` VARCHAR(255), `scheduledAt` DATETIME, `startedAt` DATETIME, `completedAt` DATETIME, `delayBetweenMessages` INTEGER DEFAULT 100, `isPersonalized` TINYINT(1) DEFAULT false, `personalizedData` JSON, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS `sms_campaign_messages` (`id` INTEGER auto_increment , `campaignId` INTEGER NOT NULL, `phone` VARCHAR(20) NOT NULL, `status` ENUM('pending', 'sent', 'delivered', 'failed', 'rejected', 'expired') DEFAULT 'pending', `responseCode` TEXT, `smscId` VARCHAR(255), `sentAt` DATETIME, `deliveredAt` DATETIME, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS `sms_campaign_messages` (`id` INTEGER auto_increment , `campaignId` INTEGER NOT NULL, `phone` VARCHAR(20) NOT NULL, `status` ENUM('pending', 'sent', 'delivered', 'failed', 'rejected', 'expired') DEFAULT 'pending', `responseCode` TEXT, `smscId` VARCHAR(255), `providerMessageId` VARCHAR(191), `personalizedMessage` MEDIUMTEXT, `sentAt` DATETIME, `deliveredAt` DATETIME, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
 ALTER TABLE `sms_campaign_messages` ADD INDEX `sms_campaign_messages_campaign_id` (`campaignId`);
 
 ALTER TABLE `sms_campaign_messages` ADD INDEX `sms_campaign_messages_phone` (`phone`);
 
 ALTER TABLE `sms_campaign_messages` ADD INDEX `sms_campaign_messages_status` (`status`);
+
+ALTER TABLE `sms_campaign_messages` ADD INDEX `sms_campaign_messages_provider_message_id` (`providerMessageId`);
 
 CREATE TABLE IF NOT EXISTS `sms_contacts` (`id` INTEGER auto_increment , `companyId` INTEGER NOT NULL, `phone` VARCHAR(20) NOT NULL, `name` VARCHAR(255), `email` VARCHAR(255), `state` VARCHAR(255), `city` VARCHAR(255), `address` TEXT, `tags` JSON, `isBlocked` TINYINT(1) DEFAULT false, `isDnd` TINYINT(1) DEFAULT false, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
@@ -36,18 +40,6 @@ CREATE TABLE IF NOT EXISTS `sms_contact_group_members` (`id` INTEGER auto_increm
 
 ALTER TABLE `sms_contact_group_members` ADD UNIQUE INDEX `sms_contact_group_members_group_id_contact_id` (`groupId`, `contactId`);
 
-CREATE TABLE IF NOT EXISTS `sms_wallets` (`id` INTEGER auto_increment , `userId` INTEGER NOT NULL UNIQUE, `balance` DECIMAL(12,4) DEFAULT 0, `currency` VARCHAR(3) DEFAULT 'INR', `totalRecharged` DECIMAL(12,4) DEFAULT 0, `totalSpent` DECIMAL(12,4) DEFAULT 0, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS `sms_transactions` (`id` INTEGER auto_increment , `walletId` INTEGER NOT NULL, `userId` INTEGER NOT NULL, `type` ENUM('recharge', 'deduction', 'refund') NOT NULL, `amount` DECIMAL(12,4) NOT NULL, `balanceAfter` DECIMAL(12,4) NOT NULL, `description` VARCHAR(255), `campaignId` INTEGER, `smsCount` INTEGER, `routeId` INTEGER, `performedBy` INTEGER, `reference` VARCHAR(255), `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
-
-ALTER TABLE `sms_transactions` ADD INDEX `sms_transactions_wallet_id` (`walletId`);
-
-ALTER TABLE `sms_transactions` ADD INDEX `sms_transactions_user_id` (`userId`);
-
-ALTER TABLE `sms_transactions` ADD INDEX `sms_transactions_type` (`type`);
-
-ALTER TABLE `sms_transactions` ADD INDEX `sms_transactions_created_at` (`createdAt`);
-
 CREATE TABLE IF NOT EXISTS `sms_api_keys` (`id` INTEGER auto_increment , `userId` INTEGER NOT NULL, `companyId` INTEGER NOT NULL, `name` VARCHAR(255) NOT NULL, `apiKey` VARCHAR(64) NOT NULL UNIQUE, `senderIdId` INTEGER, `routeId` INTEGER, `isActive` TINYINT(1) DEFAULT true, `lastUsedAt` DATETIME, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS `sms_blocklist` (`id` INTEGER auto_increment , `companyId` INTEGER NOT NULL, `phone` VARCHAR(20) NOT NULL, `reason` VARCHAR(255), `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
@@ -56,21 +48,7 @@ ALTER TABLE `sms_blocklist` ADD UNIQUE INDEX `sms_blocklist_company_id_phone` (`
 
 CREATE TABLE IF NOT EXISTS `sms_impersonation_logs` (`id` INTEGER auto_increment , `actorId` INTEGER NOT NULL, `actorRole` VARCHAR(255) NOT NULL, `targetUserId` INTEGER NOT NULL, `companyId` INTEGER, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
-ALTER TABLE `sms_users` CHANGE `name` `name` VARCHAR(255) NOT NULL;
-
-ALTER TABLE `sms_users` CHANGE `phone` `phone` VARCHAR(255) NOT NULL UNIQUE;
-
-ALTER TABLE `sms_users` CHANGE `email` `email` VARCHAR(255);
-
-ALTER TABLE `sms_users` CHANGE `password` `password` VARCHAR(255) NOT NULL;
-
-ALTER TABLE `sms_users` CHANGE `role` `role` ENUM('super_admin', 'admin', 'reseller', 'user') DEFAULT 'user';
-
 ALTER TABLE `sms_users` ADD FOREIGN KEY (`companyId`) REFERENCES `sms_companies` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
-
-ALTER TABLE `sms_users` ADD FOREIGN KEY (`parentId`) REFERENCES `sms_users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
-
-ALTER TABLE `sms_users` CHANGE `isActive` `isActive` TINYINT(1) DEFAULT true;
 
 ALTER TABLE `sms_users` CHANGE `maxUsers` `maxUsers` INTEGER DEFAULT 0;
 
@@ -84,9 +62,13 @@ ALTER TABLE `sms_users` CHANGE `apiKey` `apiKey` TEXT;
 
 ALTER TABLE `sms_users` CHANGE `entityId` `entityId` VARCHAR(255);
 
+ALTER TABLE `sms_users` CHANGE `coreUserId` `coreUserId` INTEGER;
+
 ALTER TABLE `sms_users` CHANGE `createdAt` `createdAt` DATETIME NOT NULL;
 
 ALTER TABLE `sms_users` CHANGE `updatedAt` `updatedAt` DATETIME NOT NULL;
+
+ALTER TABLE `sms_users` ADD FOREIGN KEY (`parentId`) REFERENCES `sms_users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 ALTER TABLE `sms_companies` CHANGE `name` `name` VARCHAR(255) NOT NULL;
 
@@ -113,6 +95,8 @@ ALTER TABLE `sms_routes` CHANGE `apiUsername` `apiUsername` VARCHAR(255);
 ALTER TABLE `sms_routes` CHANGE `apiPassword` `apiPassword` VARCHAR(255);
 
 ALTER TABLE `sms_routes` CHANGE `dlrUrl` `dlrUrl` TEXT;
+
+ALTER TABLE `sms_routes` CHANGE `dlrIdRegex` `dlrIdRegex` VARCHAR(255);
 
 ALTER TABLE `sms_routes` CHANGE `costPerSms` `costPerSms` DECIMAL(10,4) DEFAULT 0;
 
@@ -204,6 +188,10 @@ ALTER TABLE `sms_campaigns` CHANGE `completedAt` `completedAt` DATETIME;
 
 ALTER TABLE `sms_campaigns` CHANGE `delayBetweenMessages` `delayBetweenMessages` INTEGER DEFAULT 100;
 
+ALTER TABLE `sms_campaigns` CHANGE `isPersonalized` `isPersonalized` TINYINT(1) DEFAULT false;
+
+ALTER TABLE `sms_campaigns` CHANGE `personalizedData` `personalizedData` JSON;
+
 ALTER TABLE `sms_campaigns` CHANGE `createdAt` `createdAt` DATETIME NOT NULL;
 
 ALTER TABLE `sms_campaigns` CHANGE `updatedAt` `updatedAt` DATETIME NOT NULL;
@@ -217,6 +205,10 @@ ALTER TABLE `sms_campaign_messages` CHANGE `status` `status` ENUM('pending', 'se
 ALTER TABLE `sms_campaign_messages` CHANGE `responseCode` `responseCode` TEXT;
 
 ALTER TABLE `sms_campaign_messages` CHANGE `smscId` `smscId` VARCHAR(255);
+
+ALTER TABLE `sms_campaign_messages` CHANGE `providerMessageId` `providerMessageId` VARCHAR(191);
+
+ALTER TABLE `sms_campaign_messages` CHANGE `personalizedMessage` `personalizedMessage` MEDIUMTEXT;
 
 ALTER TABLE `sms_campaign_messages` CHANGE `sentAt` `sentAt` DATETIME;
 
@@ -271,46 +263,6 @@ ALTER TABLE `sms_contact_group_members` ADD FOREIGN KEY (`contactId`) REFERENCES
 ALTER TABLE `sms_contact_group_members` CHANGE `createdAt` `createdAt` DATETIME NOT NULL;
 
 ALTER TABLE `sms_contact_group_members` CHANGE `updatedAt` `updatedAt` DATETIME NOT NULL;
-
-ALTER TABLE `sms_wallets` ADD FOREIGN KEY (`userId`) REFERENCES `sms_users` (`id`) ON DELETE NO ACTION ON UPDATE CASCADE;
-
-ALTER TABLE `sms_wallets` CHANGE `balance` `balance` DECIMAL(12,4) DEFAULT 0;
-
-ALTER TABLE `sms_wallets` CHANGE `currency` `currency` VARCHAR(3) DEFAULT 'INR';
-
-ALTER TABLE `sms_wallets` CHANGE `totalRecharged` `totalRecharged` DECIMAL(12,4) DEFAULT 0;
-
-ALTER TABLE `sms_wallets` CHANGE `totalSpent` `totalSpent` DECIMAL(12,4) DEFAULT 0;
-
-ALTER TABLE `sms_wallets` CHANGE `createdAt` `createdAt` DATETIME NOT NULL;
-
-ALTER TABLE `sms_wallets` CHANGE `updatedAt` `updatedAt` DATETIME NOT NULL;
-
-ALTER TABLE `sms_transactions` ADD FOREIGN KEY (`walletId`) REFERENCES `sms_wallets` (`id`) ON DELETE NO ACTION ON UPDATE CASCADE;
-
-ALTER TABLE `sms_transactions` ADD FOREIGN KEY (`userId`) REFERENCES `sms_users` (`id`) ON DELETE NO ACTION ON UPDATE CASCADE;
-
-ALTER TABLE `sms_transactions` CHANGE `type` `type` ENUM('recharge', 'deduction', 'refund') NOT NULL;
-
-ALTER TABLE `sms_transactions` CHANGE `amount` `amount` DECIMAL(12,4) NOT NULL;
-
-ALTER TABLE `sms_transactions` CHANGE `balanceAfter` `balanceAfter` DECIMAL(12,4) NOT NULL;
-
-ALTER TABLE `sms_transactions` CHANGE `description` `description` VARCHAR(255);
-
-ALTER TABLE `sms_transactions` ADD FOREIGN KEY (`campaignId`) REFERENCES `sms_campaigns` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
-
-ALTER TABLE `sms_transactions` CHANGE `smsCount` `smsCount` INTEGER;
-
-ALTER TABLE `sms_transactions` ADD FOREIGN KEY (`routeId`) REFERENCES `sms_routes` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
-
-ALTER TABLE `sms_transactions` ADD FOREIGN KEY (`performedBy`) REFERENCES `sms_users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
-
-ALTER TABLE `sms_transactions` CHANGE `reference` `reference` VARCHAR(255);
-
-ALTER TABLE `sms_transactions` CHANGE `createdAt` `createdAt` DATETIME NOT NULL;
-
-ALTER TABLE `sms_transactions` CHANGE `updatedAt` `updatedAt` DATETIME NOT NULL;
 
 ALTER TABLE `sms_api_keys` ADD FOREIGN KEY (`userId`) REFERENCES `sms_users` (`id`) ON DELETE NO ACTION ON UPDATE CASCADE;
 

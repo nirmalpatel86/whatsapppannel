@@ -1,7 +1,9 @@
-const { BmSmtp, BmUser } = require('../../models/bulkmail');
+const { BmSmtp, BmUser, BmSmtpAssignment } = require('../../models/bulkmail');
 const nodemailer = require('nodemailer');
 const { Op } = require('sequelize');
 const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+
+const CATEGORIES = ['api', 'quick', 'campaign'];
 
 exports.list = async (req, res) => {
   try {
@@ -122,6 +124,97 @@ exports.remove = async (req, res) => {
     }
     await server.destroy();
     res.json({ message: 'SMTP server deleted' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// Users and SMTP servers an admin/super_admin can grant to each other, plus each user's
+// current pool per send category (api/quick/campaign) and their per-hour send limit.
+// Scoped the same way as everywhere else: super_admin sees all companies, an admin/reseller
+// only sees their own company-tree (getVisibleCompanyIds), so sibling admins never see
+// each other's users, resellers or SMTP servers.
+exports.listAssignments = async (req, res) => {
+  try {
+    const companyIds = req.user.role === 'super_admin' ? null : await getVisibleCompanyIds(BmUser, req.user);
+
+    const userWhere = { role: { [Op.in]: ['reseller', 'user'] } };
+    if (companyIds) userWhere.companyId = { [Op.in]: companyIds };
+    const users = await BmUser.findAll({
+      where: userWhere,
+      attributes: ['id', 'name', 'phone', 'email', 'role', 'companyId', 'perHrLimit'],
+      order: [['name', 'ASC']],
+    });
+
+    const smtpWhere = companyIds ? { companyId: { [Op.in]: companyIds } } : {};
+    const servers = await BmSmtp.findAll({
+      where: smtpWhere,
+      attributes: ['id', 'name', 'host', 'username', 'type', 'isActive'],
+      order: [['name', 'ASC']],
+    });
+
+    const assignments = users.length
+      ? await BmSmtpAssignment.findAll({ where: { userId: { [Op.in]: users.map((u) => u.id) } } })
+      : [];
+    const byUser = {};
+    for (const a of assignments) {
+      if (!byUser[a.userId]) byUser[a.userId] = { api: [], quick: [], campaign: [] };
+      byUser[a.userId][a.category].push(a.smtpId);
+    }
+
+    res.json({
+      servers,
+      users: users.map((u) => ({
+        ...u.toJSON(),
+        assignments: byUser[u.id] || { api: [], quick: [], campaign: [] },
+      })),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+exports.updateAssignments = async (req, res) => {
+  try {
+    const { userId, api = [], quick = [], campaign = [], perHrLimit } = req.body;
+    if (!userId) return res.status(400).json({ error: 'userId is required' });
+
+    const user = await BmUser.findByPk(userId);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    let visibleCompanyIds = null;
+    if (req.user.role !== 'super_admin') {
+      visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
+      if (!visibleCompanyIds.includes(user.companyId)) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
+    }
+
+    const byCategory = { api, quick, campaign };
+    const allSmtpIds = [...new Set([...api, ...quick, ...campaign].map((id) => Number(id)))];
+    if (allSmtpIds.length) {
+      const smtpWhere = { id: { [Op.in]: allSmtpIds } };
+      if (visibleCompanyIds) smtpWhere.companyId = { [Op.in]: visibleCompanyIds };
+      const validServers = await BmSmtp.findAll({ where: smtpWhere, attributes: ['id'] });
+      if (validServers.length !== allSmtpIds.length) {
+        return res.status(400).json({ error: 'One or more SMTP servers are not accessible' });
+      }
+    }
+
+    await BmSmtpAssignment.destroy({ where: { userId } });
+    const rows = [];
+    for (const cat of CATEGORIES) {
+      for (const smtpId of byCategory[cat] || []) {
+        rows.push({ userId, smtpId: Number(smtpId), category: cat, assignedBy: req.user.id });
+      }
+    }
+    if (rows.length) await BmSmtpAssignment.bulkCreate(rows);
+
+    if (perHrLimit !== undefined && perHrLimit !== '') {
+      await user.update({ perHrLimit: parseInt(perHrLimit, 10) || 100 });
+    }
+
+    res.json({ message: 'SMTP assignments updated' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

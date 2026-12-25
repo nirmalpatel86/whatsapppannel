@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import alert from '../utils/alert';
-import { FiPlus, FiUserCheck, FiUserX, FiUsers, FiX, FiEdit2, FiLogIn } from 'react-icons/fi';
+import { FiPlus, FiUserCheck, FiUserX, FiUsers, FiX, FiEdit2, FiLogIn, FiTrash2, FiAlertTriangle } from 'react-icons/fi';
 
 const PHONE_REGEX = /^\d{12}$/;
 const ROLE_RANK = { super_admin: 4, admin: 3, reseller: 2, user: 1 };
@@ -14,9 +14,12 @@ const Users = () => {
   const [users, setUsers] = useState([]);
   const [showCreate, setShowCreate] = useState(false);
   const [editUser, setEditUser] = useState(null);
+  const [purgeTarget, setPurgeTarget] = useState(null);
+  const [purgeConfirmText, setPurgeConfirmText] = useState('');
+  const [purging, setPurging] = useState(false);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ name: '', phone: '', email: '', password: '', role: 'user' });
-  const [editForm, setEditForm] = useState({ name: '', phone: '', email: '', role: 'user', maxWhatsappAccounts: 1, password: '' });
+  const [editForm, setEditForm] = useState({ name: '', phone: '', email: '', role: 'user', maxWhatsappAccounts: 1, whatsappProviderAccess: 'baileys', password: '' });
 
   const fetchUsers = useCallback(async () => {
     try {
@@ -63,7 +66,7 @@ const Users = () => {
 
   const openEdit = (u) => {
     setEditUser(u);
-    setEditForm({ name: u.name, phone: u.phone || '', email: u.email || '', role: u.role, maxWhatsappAccounts: u.maxWhatsappAccounts || 1, password: '' });
+    setEditForm({ name: u.name, phone: u.phone || '', email: u.email || '', role: u.role, maxWhatsappAccounts: u.maxWhatsappAccounts || 1, whatsappProviderAccess: u.whatsappProviderAccess || 'baileys', password: '' });
     setShowCreate(false);
   };
 
@@ -77,7 +80,7 @@ const Users = () => {
       return;
     }
     try {
-      const data = { name: editForm.name, phone: editForm.phone, email: editForm.email, role: editForm.role, maxWhatsappAccounts: parseInt(editForm.maxWhatsappAccounts) || 1 };
+      const data = { name: editForm.name, phone: editForm.phone, email: editForm.email, role: editForm.role, maxWhatsappAccounts: parseInt(editForm.maxWhatsappAccounts) || 1, whatsappProviderAccess: editForm.whatsappProviderAccess };
       if (editForm.password) data.password = editForm.password;
       await api.put(`/users/${editUser.id}`, data);
       alert.success('User updated');
@@ -85,6 +88,22 @@ const Users = () => {
       fetchUsers();
     } catch (err) {
       alert.error(err.response?.data?.error || 'Failed to update');
+    }
+  };
+
+  const purgeUser = async () => {
+    if (!purgeTarget) return;
+    setPurging(true);
+    try {
+      await api.delete(`/users/${purgeTarget.id}/purge`);
+      alert.success(`${purgeTarget.name} and all their data were permanently deleted`);
+      setPurgeTarget(null);
+      setPurgeConfirmText('');
+      fetchUsers();
+    } catch (err) {
+      alert.error(err.response?.data?.error || 'Failed to delete user');
+    } finally {
+      setPurging(false);
     }
   };
 
@@ -212,6 +231,14 @@ const Users = () => {
                   <label style={styles.label}>Max WhatsApp Accounts</label>
                   <input type="number" min="1" value={editForm.maxWhatsappAccounts} onChange={(e) => setEditForm({ ...editForm, maxWhatsappAccounts: e.target.value })} style={styles.input} />
                 </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>WhatsApp Provider Access</label>
+                  <select value={editForm.whatsappProviderAccess} onChange={(e) => setEditForm({ ...editForm, whatsappProviderAccess: e.target.value })} style={styles.input}>
+                    <option value="baileys">Baileys (QR scan) only</option>
+                    <option value="official">Official WhatsApp (Cloud API) only</option>
+                    <option value="both">Both</option>
+                  </select>
+                </div>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 0 0', borderTop: '1px solid #f3f4f6', marginTop: 8 }}>
@@ -230,6 +257,50 @@ const Users = () => {
         </div>
       )}
 
+      {purgeTarget && (
+        <div style={styles.modalOverlay} onClick={() => !purging && setPurgeTarget(null)}>
+          <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
+            <div style={styles.modalHeader}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <FiAlertTriangle size={20} color="#ef4444" />
+                <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Delete User Permanently</h3>
+              </div>
+              <button onClick={() => !purging && setPurgeTarget(null)} style={{ ...styles.iconBtn, padding: 6, borderRadius: 8, background: '#f3f4f6' }}><FiX size={18} /></button>
+            </div>
+            <div style={styles.modalBody}>
+              <p style={{ margin: '0 0 12px', fontSize: 15, color: '#374151', lineHeight: 1.5 }}>
+                This permanently deletes <strong>{purgeTarget.name}</strong> ({purgeTarget.phone}) and every bit of data
+                they own across WhatsApp, SMS and BulkMail — accounts, chats, campaigns, templates, wallet and
+                transaction history. This cannot be undone. If they have sub-users, this will fail; remove those first.
+              </p>
+              <label style={styles.label}>Type their phone number ({purgeTarget.phone}) to confirm</label>
+              <input
+                autoComplete="off"
+                value={purgeConfirmText}
+                onChange={(e) => setPurgeConfirmText(e.target.value)}
+                style={styles.input}
+                placeholder={purgeTarget.phone}
+              />
+            </div>
+            <div style={styles.modalFooter}>
+              <button onClick={() => setPurgeTarget(null)} style={styles.secondaryBtn} disabled={purging}>Cancel</button>
+              <button
+                onClick={purgeUser}
+                disabled={purging || purgeConfirmText !== purgeTarget.phone}
+                style={{
+                  ...styles.primaryBtn,
+                  background: '#ef4444', color: 'white', boxShadow: 'none',
+                  opacity: (purging || purgeConfirmText !== purgeTarget.phone) ? 0.5 : 1,
+                  cursor: (purging || purgeConfirmText !== purgeTarget.phone) ? 'not-allowed' : 'pointer',
+                }}
+              >
+                {purging ? 'Deleting...' : 'Delete Permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div style={styles.tableWrapper}>
         <table style={styles.table}>
           <thead>
@@ -240,6 +311,7 @@ const Users = () => {
               <th style={styles.th}>Role</th>
               <th style={styles.th}>Company</th>
               <th style={styles.th}>WA Limit</th>
+              <th style={styles.th}>WA Provider</th>
               <th style={styles.th}>Status</th>
               <th style={styles.th}>Actions</th>
             </tr>
@@ -266,6 +338,7 @@ const Users = () => {
                 </td>
                 <td style={{ ...styles.td, color: '#6b7280' }}>{u.Company?.name || '-'}</td>
                 <td style={{ ...styles.td, color: '#6b7280', textAlign: 'center' }}>{u.maxWhatsappAccounts || 1}</td>
+                <td style={{ ...styles.td, color: '#6b7280', textAlign: 'center', textTransform: 'capitalize' }}>{u.whatsappProviderAccess || 'baileys'}</td>
                 <td style={styles.td}>
                   <span style={{
                     padding: '3px 10px', borderRadius: 12, fontSize: 14, fontWeight: 600,
@@ -288,6 +361,11 @@ const Users = () => {
                         {u.isActive && (ROLE_RANK[u.role] || 0) < (ROLE_RANK[currentUser?.role] || 0) && (
                           <button onClick={() => loginAsUser(u)} style={styles.actionBtn} title="Login as this user">
                             <FiLogIn size={14} color="#e8b931" />
+                          </button>
+                        )}
+                        {['super_admin', 'admin'].includes(currentUser?.role) && (ROLE_RANK[u.role] || 0) < (ROLE_RANK[currentUser?.role] || 0) && (
+                          <button onClick={() => { setPurgeTarget(u); setPurgeConfirmText(''); }} style={styles.actionBtn} title="Delete user and all data permanently">
+                            <FiTrash2 size={14} color="#ef4444" />
                           </button>
                         )}
                       </>

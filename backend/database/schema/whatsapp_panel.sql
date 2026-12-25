@@ -1,16 +1,18 @@
--- Schema for whatsapp_panel -- generated from Sequelize models by scripts/generateSchemaSql.js
--- Generated 2026-11-23T17:34:20.601Z
--- Apply with: mysql -u USER -p whatsapp_panel < database/schema/whatsapp_panel.sql
+-- Schema for leadofy_whatsapp -- generated from Sequelize models by scripts/generateSchemaSql.js
+-- Generated 2026-12-25T06:37:25.738Z
+-- Apply with: mysql -u USER -p leadofy_whatsapp < database/schema/whatsapp_panel.sql
 -- Re-run the generator (not sequelize.sync({ alter: true })) whenever models change.
 
-CREATE DATABASE IF NOT EXISTS `whatsapp_panel`;
-USE `whatsapp_panel`;
+CREATE DATABASE IF NOT EXISTS `leadofy_whatsapp`;
+USE `leadofy_whatsapp`;
 
-CREATE TABLE IF NOT EXISTS `Users` (`id` INTEGER auto_increment , `name` VARCHAR(255) NOT NULL, `phone` VARCHAR(255) NOT NULL UNIQUE, `email` VARCHAR(255) UNIQUE, `password` VARCHAR(255) NOT NULL, `role` ENUM('super_admin', 'admin', 'reseller', 'user') DEFAULT 'user', `companyId` INTEGER, `parentId` INTEGER, `isActive` TINYINT(1) DEFAULT true, `maxWhatsappAccounts` INTEGER DEFAULT 1, `maxUsers` INTEGER DEFAULT 0, `countryCode` VARCHAR(5) DEFAULT '91', `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS `Users` (`id` INTEGER auto_increment , `companyId` INTEGER, `maxWhatsappAccounts` INTEGER DEFAULT 1, `whatsappProviderAccess` ENUM('baileys', 'official', 'both') DEFAULT 'baileys', `maxUsers` INTEGER DEFAULT 0, `coreUserId` INTEGER, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, `parentId` INTEGER, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+
+ALTER TABLE `Users` ADD INDEX `users_core_user_id` (`coreUserId`);
 
 CREATE TABLE IF NOT EXISTS `Companies` (`id` INTEGER auto_increment , `name` VARCHAR(255) NOT NULL, `ownerId` INTEGER NOT NULL, `plan` ENUM('free', 'basic', 'pro', 'enterprise') DEFAULT 'free', `maxWhatsappAccounts` INTEGER DEFAULT 2, `maxCampaignsPerDay` INTEGER DEFAULT 5, `isActive` TINYINT(1) DEFAULT true, `metaBusinessId` VARCHAR(255), `metaAccessToken` TEXT, `metaWebhookSecret` VARCHAR(255), `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS `WhatsappAccounts` (`id` INTEGER auto_increment , `companyId` INTEGER NOT NULL, `createdBy` INTEGER, `name` VARCHAR(255) NOT NULL, `phone` VARCHAR(255), `status` ENUM('disconnected', 'connecting', 'connected', 'qr_pending') DEFAULT 'disconnected', `sessionData` LONGTEXT, `metaPhoneNumberId` VARCHAR(255), `metaWabaId` VARCHAR(255), `provider` ENUM('baileys', 'meta_cloud') DEFAULT 'baileys', `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS `WhatsappAccounts` (`id` INTEGER auto_increment , `companyId` INTEGER NOT NULL, `createdBy` INTEGER, `name` VARCHAR(255) NOT NULL, `phone` VARCHAR(255), `status` ENUM('disconnected', 'connecting', 'connected', 'qr_pending') DEFAULT 'disconnected', `sessionData` LONGTEXT, `metaPhoneNumberId` VARCHAR(255), `metaWabaId` VARCHAR(255), `provider` ENUM('baileys', 'meta_cloud') DEFAULT 'baileys', `metaAppId` VARCHAR(255), `metaAppSecret` VARCHAR(255), `metaAccessToken` TEXT, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS `Contacts` (`id` INTEGER auto_increment , `companyId` INTEGER NOT NULL, `phone` VARCHAR(255) NOT NULL, `name` VARCHAR(255), `firstName` VARCHAR(255), `lastName` VARCHAR(255), `alternateMobile` VARCHAR(255), `email` VARCHAR(255), `profession` VARCHAR(255), `contactType` VARCHAR(255), `dateOfBirth` DATE, `anniversary` DATE, `state` VARCHAR(255), `city` VARCHAR(255), `address` TEXT, `pushName` VARCHAR(255), `profilePicUrl` TEXT, `isBlocked` TINYINT(1) DEFAULT false, `tags` JSON, `lastMessageAt` DATETIME, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
@@ -28,19 +30,7 @@ ALTER TABLE `Messages` ADD INDEX `messages_wa_message_id` (`waMessageId`);
 
 CREATE TABLE IF NOT EXISTS `Campaigns` (`id` INTEGER auto_increment , `companyId` INTEGER NOT NULL, `whatsappAccountId` INTEGER NOT NULL, `createdBy` INTEGER NOT NULL, `name` VARCHAR(255) NOT NULL, `status` ENUM('draft', 'scheduled', 'running', 'paused', 'completed', 'failed') DEFAULT 'draft', `type` ENUM('text', 'image', 'template') DEFAULT 'text', `messageBody` TEXT, `mediaUrl` TEXT, `templateName` VARCHAR(255), `templateLanguage` VARCHAR(255), `templateParams` JSON, `recipients` JSON NOT NULL, `totalRecipients` INTEGER DEFAULT 0, `sentCount` INTEGER DEFAULT 0, `failedCount` INTEGER DEFAULT 0, `deliveredCount` INTEGER DEFAULT 0, `scheduledAt` DATETIME, `startedAt` DATETIME, `completedAt` DATETIME, `delayBetweenMessages` INTEGER DEFAULT 3000, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
-CREATE TABLE IF NOT EXISTS `MessageTemplates` (`id` INTEGER auto_increment , `companyId` INTEGER NOT NULL, `name` VARCHAR(255) NOT NULL, `language` VARCHAR(255) DEFAULT 'en', `category` ENUM('marketing', 'utility', 'authentication') DEFAULT 'marketing', `body` TEXT NOT NULL, `header` TEXT, `footer` TEXT, `buttons` JSON, `status` ENUM('draft', 'pending', 'approved', 'rejected') DEFAULT 'draft', `metaTemplateId` VARCHAR(255), `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS `Wallets` (`id` INTEGER auto_increment , `userId` INTEGER NOT NULL UNIQUE, `balance` DECIMAL(12,4) DEFAULT 0, `currency` VARCHAR(3) DEFAULT 'INR', `totalRecharged` DECIMAL(12,4) DEFAULT 0, `totalSpent` DECIMAL(12,4) DEFAULT 0, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS `Transactions` (`id` INTEGER auto_increment , `walletId` INTEGER NOT NULL, `userId` INTEGER NOT NULL, `type` ENUM('recharge', 'deduction', 'refund') NOT NULL, `amount` DECIMAL(12,4) NOT NULL, `balanceAfter` DECIMAL(12,4) NOT NULL, `description` VARCHAR(255), `messageId` INTEGER, `campaignId` INTEGER, `messageCategory` ENUM('marketing', 'utility', 'authentication', 'service', 'text_only'), `recipientPhone` VARCHAR(255), `performedBy` INTEGER, `reference` VARCHAR(255), `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
-
-ALTER TABLE `Transactions` ADD INDEX `transactions_wallet_id` (`walletId`);
-
-ALTER TABLE `Transactions` ADD INDEX `transactions_user_id` (`userId`);
-
-ALTER TABLE `Transactions` ADD INDEX `transactions_type` (`type`);
-
-ALTER TABLE `Transactions` ADD INDEX `transactions_created_at` (`createdAt`);
+CREATE TABLE IF NOT EXISTS `MessageTemplates` (`id` INTEGER auto_increment , `companyId` INTEGER NOT NULL, `whatsappAccountId` INTEGER, `name` VARCHAR(255) NOT NULL, `language` VARCHAR(255) DEFAULT 'en', `category` ENUM('marketing', 'utility', 'authentication') DEFAULT 'marketing', `body` TEXT NOT NULL, `header` TEXT, `footer` TEXT, `buttons` JSON, `status` ENUM('draft', 'pending', 'approved', 'rejected') DEFAULT 'draft', `metaTemplateId` VARCHAR(255), `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS `ContactGroups` (`id` INTEGER auto_increment , `companyId` INTEGER NOT NULL, `name` VARCHAR(255) NOT NULL, `description` VARCHAR(255), `createdBy` INTEGER NOT NULL, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
@@ -56,31 +46,21 @@ ALTER TABLE `ConnectionLogs` ADD INDEX `connection_logs_whatsapp_account_id` (`w
 
 CREATE TABLE IF NOT EXISTS `ImpersonationLogs` (`id` INTEGER auto_increment , `actorId` INTEGER NOT NULL, `actorRole` VARCHAR(255) NOT NULL, `targetUserId` INTEGER NOT NULL, `companyId` INTEGER, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
-ALTER TABLE `Users` CHANGE `name` `name` VARCHAR(255) NOT NULL;
-
-ALTER TABLE `Users` CHANGE `phone` `phone` VARCHAR(255) NOT NULL UNIQUE;
-
-ALTER TABLE `Users` CHANGE `email` `email` VARCHAR(255) UNIQUE;
-
-ALTER TABLE `Users` CHANGE `password` `password` VARCHAR(255) NOT NULL;
-
-ALTER TABLE `Users` CHANGE `role` `role` ENUM('super_admin', 'admin', 'reseller', 'user') DEFAULT 'user';
-
 ALTER TABLE `Users` ADD FOREIGN KEY (`companyId`) REFERENCES `Companies` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
-
-ALTER TABLE `Users` ADD FOREIGN KEY (`parentId`) REFERENCES `Users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
-
-ALTER TABLE `Users` CHANGE `isActive` `isActive` TINYINT(1) DEFAULT true;
 
 ALTER TABLE `Users` CHANGE `maxWhatsappAccounts` `maxWhatsappAccounts` INTEGER DEFAULT 1;
 
+ALTER TABLE `Users` CHANGE `whatsappProviderAccess` `whatsappProviderAccess` ENUM('baileys', 'official', 'both') DEFAULT 'baileys';
+
 ALTER TABLE `Users` CHANGE `maxUsers` `maxUsers` INTEGER DEFAULT 0;
 
-ALTER TABLE `Users` CHANGE `countryCode` `countryCode` VARCHAR(5) DEFAULT '91';
+ALTER TABLE `Users` CHANGE `coreUserId` `coreUserId` INTEGER;
 
 ALTER TABLE `Users` CHANGE `createdAt` `createdAt` DATETIME NOT NULL;
 
 ALTER TABLE `Users` CHANGE `updatedAt` `updatedAt` DATETIME NOT NULL;
+
+ALTER TABLE `Users` ADD FOREIGN KEY (`parentId`) REFERENCES `Users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 ALTER TABLE `Companies` CHANGE `name` `name` VARCHAR(255) NOT NULL;
 
@@ -121,6 +101,12 @@ ALTER TABLE `WhatsappAccounts` CHANGE `metaPhoneNumberId` `metaPhoneNumberId` VA
 ALTER TABLE `WhatsappAccounts` CHANGE `metaWabaId` `metaWabaId` VARCHAR(255);
 
 ALTER TABLE `WhatsappAccounts` CHANGE `provider` `provider` ENUM('baileys', 'meta_cloud') DEFAULT 'baileys';
+
+ALTER TABLE `WhatsappAccounts` CHANGE `metaAppId` `metaAppId` VARCHAR(255);
+
+ALTER TABLE `WhatsappAccounts` CHANGE `metaAppSecret` `metaAppSecret` VARCHAR(255);
+
+ALTER TABLE `WhatsappAccounts` CHANGE `metaAccessToken` `metaAccessToken` TEXT;
 
 ALTER TABLE `WhatsappAccounts` CHANGE `createdAt` `createdAt` DATETIME NOT NULL;
 
@@ -264,6 +250,8 @@ ALTER TABLE `Campaigns` CHANGE `updatedAt` `updatedAt` DATETIME NOT NULL;
 
 ALTER TABLE `MessageTemplates` ADD FOREIGN KEY (`companyId`) REFERENCES `Companies` (`id`) ON DELETE NO ACTION ON UPDATE CASCADE;
 
+ALTER TABLE `MessageTemplates` ADD FOREIGN KEY (`whatsappAccountId`) REFERENCES `WhatsappAccounts` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
 ALTER TABLE `MessageTemplates` CHANGE `name` `name` VARCHAR(255) NOT NULL;
 
 ALTER TABLE `MessageTemplates` CHANGE `language` `language` VARCHAR(255) DEFAULT 'en';
@@ -285,48 +273,6 @@ ALTER TABLE `MessageTemplates` CHANGE `metaTemplateId` `metaTemplateId` VARCHAR(
 ALTER TABLE `MessageTemplates` CHANGE `createdAt` `createdAt` DATETIME NOT NULL;
 
 ALTER TABLE `MessageTemplates` CHANGE `updatedAt` `updatedAt` DATETIME NOT NULL;
-
-ALTER TABLE `Wallets` ADD FOREIGN KEY (`userId`) REFERENCES `Users` (`id`) ON DELETE NO ACTION ON UPDATE CASCADE;
-
-ALTER TABLE `Wallets` CHANGE `balance` `balance` DECIMAL(12,4) DEFAULT 0;
-
-ALTER TABLE `Wallets` CHANGE `currency` `currency` VARCHAR(3) DEFAULT 'INR';
-
-ALTER TABLE `Wallets` CHANGE `totalRecharged` `totalRecharged` DECIMAL(12,4) DEFAULT 0;
-
-ALTER TABLE `Wallets` CHANGE `totalSpent` `totalSpent` DECIMAL(12,4) DEFAULT 0;
-
-ALTER TABLE `Wallets` CHANGE `createdAt` `createdAt` DATETIME NOT NULL;
-
-ALTER TABLE `Wallets` CHANGE `updatedAt` `updatedAt` DATETIME NOT NULL;
-
-ALTER TABLE `Transactions` ADD FOREIGN KEY (`walletId`) REFERENCES `Wallets` (`id`) ON DELETE NO ACTION ON UPDATE CASCADE;
-
-ALTER TABLE `Transactions` ADD FOREIGN KEY (`userId`) REFERENCES `Users` (`id`) ON DELETE NO ACTION ON UPDATE CASCADE;
-
-ALTER TABLE `Transactions` CHANGE `type` `type` ENUM('recharge', 'deduction', 'refund') NOT NULL;
-
-ALTER TABLE `Transactions` CHANGE `amount` `amount` DECIMAL(12,4) NOT NULL;
-
-ALTER TABLE `Transactions` CHANGE `balanceAfter` `balanceAfter` DECIMAL(12,4) NOT NULL;
-
-ALTER TABLE `Transactions` CHANGE `description` `description` VARCHAR(255);
-
-ALTER TABLE `Transactions` ADD FOREIGN KEY (`messageId`) REFERENCES `Messages` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
-
-ALTER TABLE `Transactions` ADD FOREIGN KEY (`campaignId`) REFERENCES `Campaigns` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
-
-ALTER TABLE `Transactions` CHANGE `messageCategory` `messageCategory` ENUM('marketing', 'utility', 'authentication', 'service', 'text_only');
-
-ALTER TABLE `Transactions` CHANGE `recipientPhone` `recipientPhone` VARCHAR(255);
-
-ALTER TABLE `Transactions` ADD FOREIGN KEY (`performedBy`) REFERENCES `Users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
-
-ALTER TABLE `Transactions` CHANGE `reference` `reference` VARCHAR(255);
-
-ALTER TABLE `Transactions` CHANGE `createdAt` `createdAt` DATETIME NOT NULL;
-
-ALTER TABLE `Transactions` CHANGE `updatedAt` `updatedAt` DATETIME NOT NULL;
 
 ALTER TABLE `ContactGroups` ADD FOREIGN KEY (`companyId`) REFERENCES `Companies` (`id`) ON DELETE NO ACTION ON UPDATE CASCADE;
 

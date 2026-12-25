@@ -1,7 +1,7 @@
 const { DataTypes } = require('sequelize');
-const smsSequelize = require('../../config/smsDatabase');
+const coreSequelize = require('../../config/coreDatabase');
 
-const SmsWallet = smsSequelize.define('SmsWallet', {
+const Wallet = coreSequelize.define('Wallet', {
   id: {
     type: DataTypes.INTEGER,
     primaryKey: true,
@@ -39,7 +39,6 @@ const SmsWallet = smsSequelize.define('SmsWallet', {
   },
 }, {
   timestamps: true,
-  tableName: 'sms_wallets',
 });
 
-module.exports = SmsWallet;
+module.exports = Wallet;

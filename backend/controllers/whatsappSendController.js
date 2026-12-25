@@ -1,4 +1,5 @@
 const { Contact, Chat, Message } = require('../models');
+const { CoreUser } = require('../models/core');
 const sessionManager = require('../whatsapp/sessionManager');
 const walletService = require('../services/walletService');
 
@@ -28,7 +29,7 @@ exports.sendMessage = async (req, res) => {
     if (!account) {
       return res.status(400).json({ success: false, error: 'No WhatsApp account linked to this API key' });
     }
-    if (!sessionManager.isConnected(account.id)) {
+    if (!(await sessionManager.isConnected(account.id))) {
       return res.status(400).json({ success: false, error: 'WhatsApp account is not connected' });
     }
 
@@ -43,7 +44,8 @@ exports.sendMessage = async (req, res) => {
 
     let phone = String(to).replace(/[^0-9]/g, '');
     if (phone.length === 10) {
-      const countryCode = apiKeyRecord.User?.countryCode || '91';
+      const coreUser = apiKeyRecord.User?.coreUserId ? await CoreUser.findByPk(apiKeyRecord.User.coreUserId, { attributes: ['countryCode'] }) : null;
+      const countryCode = coreUser?.countryCode || '91';
       phone = `${countryCode}${phone}`;
     }
     const msgType = mediaUrl ? guessMediaType(mediaUrl) : 'text';

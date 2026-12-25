@@ -75,9 +75,16 @@ const Contact = sequelize.define('Contact', {
     type: DataTypes.BOOLEAN,
     defaultValue: false,
   },
+  // MariaDB implements JSON as plain LONGTEXT, so mysql2 never auto-parses it on a
+  // fresh SELECT the way real MySQL's native JSON type would.
   tags: {
     type: DataTypes.JSON,
     defaultValue: [],
+    get() {
+      const raw = this.getDataValue('tags');
+      if (Array.isArray(raw) || raw == null) return raw;
+      try { return JSON.parse(raw); } catch { return []; }
+    },
   },
   lastMessageAt: {
     type: DataTypes.DATE,

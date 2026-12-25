@@ -2,7 +2,7 @@ const { Sequelize } = require('sequelize');
 require('dotenv').config();
 
 const smsSequelize = new Sequelize(
-  process.env.SMS_DB_NAME || 'sms_panel',
+  process.env.SMS_DB_NAME || 'leadofy_sms',
   process.env.SMS_DB_USER || process.env.DB_USER,
   process.env.SMS_DB_PASSWORD || process.env.DB_PASSWORD,
   {
