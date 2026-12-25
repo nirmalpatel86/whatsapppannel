@@ -63,7 +63,7 @@ const getNavItems = (service) => {
       { to: '/bulkmail/send/round-robin', icon: FiRefreshCw, label: 'Round Robin' },
       { to: '/bulkmail/campaigns', icon: FiNavigation, label: 'Campaigns' },
       { to: '/bulkmail/templates', icon: FiFileText, label: 'Templates', roles: ['super_admin', 'admin', 'reseller', 'user'] },
-      { to: '/bulkmail/senders', icon: FiMail, label: 'Senders', roles: ['super_admin', 'admin', 'reseller'] },
+      { to: '/bulkmail/senders', icon: FiMail, label: 'Senders', roles: ['super_admin', 'admin', 'reseller', 'user'] },
       { to: '/bulkmail/smtp', icon: FiServer, label: 'SMTP Servers', roles: ['super_admin', 'admin'] },
       { to: '/bulkmail/smtp-assign', icon: FiShare2, label: 'SMTP Assign', roles: ['super_admin', 'admin'] },
       { to: '/bulkmail/contacts', icon: FiUsers, label: 'Contacts' },

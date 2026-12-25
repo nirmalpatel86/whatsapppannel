@@ -172,7 +172,7 @@ function App() {
               <PrivateRoute roles={['super_admin', 'admin', 'reseller', 'user']}><BmTemplateForm /></PrivateRoute>
             } />
             <Route path="bulkmail/senders" element={
-              <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><BmSenders /></PrivateRoute>
+              <PrivateRoute roles={['super_admin', 'admin', 'reseller', 'user']}><BmSenders /></PrivateRoute>
             } />
             <Route path="bulkmail/smtp" element={
               <PrivateRoute roles={['super_admin', 'admin']}><BmSmtp /></PrivateRoute>
