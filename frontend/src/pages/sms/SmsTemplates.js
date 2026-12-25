@@ -1,9 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
 import Swal from 'sweetalert2';
-import { FiPlus, FiX, FiEdit2, FiTrash2, FiFileText } from 'react-icons/fi';
+import { FiPlus, FiX, FiEdit2, FiTrash2, FiFileText, FiCheck } from 'react-icons/fi';
+import { useAuth } from '../../context/AuthContext';
 
 const SmsTemplates = () => {
+  const { user: currentUser } = useAuth();
+  const canModerate = ['super_admin', 'admin'].includes(currentUser?.role);
   const [templates, setTemplates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -78,6 +81,16 @@ const SmsTemplates = () => {
       fetchTemplates();
     } catch (err) {
       Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || 'Failed to delete' });
+    }
+  };
+
+  const setStatus = async (id, status) => {
+    try {
+      await api.put(`/sms/templates/${id}`, { status });
+      Swal.fire({ icon: 'success', title: status === 'approved' ? 'Approved' : 'Rejected', timer: 1200, showConfirmButton: false });
+      fetchTemplates();
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || 'Failed to update status' });
     }
   };
 
@@ -181,6 +194,12 @@ const SmsTemplates = () => {
                 {t.SmsRoute && <span>Route: {t.SmsRoute.name}</span>}
                 {t.dltContentId && <span>DLT: {t.dltContentId}</span>}
               </div>
+              {canModerate && t.status === 'pending' && (
+                <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+                  <button onClick={() => setStatus(t.id, 'approved')} style={styles.approveBtn}><FiCheck size={14} /> Approve</button>
+                  <button onClick={() => setStatus(t.id, 'rejected')} style={styles.rejectBtn}><FiX size={14} /> Reject</button>
+                </div>
+              )}
             </div>
           );
         })}
@@ -210,6 +229,8 @@ const styles = {
   input: { width: '100%', padding: '10px 12px', border: '1px solid #e5e7eb', borderRadius: 10, fontSize: 16, outline: 'none', boxSizing: 'border-box', background: '#f9fafb' },
   card: { background: 'white', borderRadius: 14, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)', border: '1px solid #e5e7eb' },
   actionBtn: { background: '#f9fafb', border: '1px solid #e5e7eb', cursor: 'pointer', padding: '6px 8px', borderRadius: 8 },
+  approveBtn: { display: 'flex', alignItems: 'center', gap: 4, padding: '6px 14px', background: '#d1fae5', color: '#065f46', border: 'none', borderRadius: 8, fontWeight: 600, cursor: 'pointer', fontSize: 14 },
+  rejectBtn: { display: 'flex', alignItems: 'center', gap: 4, padding: '6px 14px', background: '#fee2e2', color: '#991b1b', border: 'none', borderRadius: 8, fontWeight: 600, cursor: 'pointer', fontSize: 14 },
 };
 
 export default SmsTemplates;

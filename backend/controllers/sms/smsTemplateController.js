@@ -82,7 +82,14 @@ exports.update = async (req, res) => {
       }
     }
 
+    const canSetStatus = req.user.role === 'super_admin' || req.user.role === 'admin';
     const { name, body, senderIdId, routeId, dltContentId, entityId, templateType, isUnicode, status } = req.body;
+    if (status && !canSetStatus) {
+      return res.status(403).json({ error: 'Only super_admin or admin can approve/reject templates' });
+    }
+    if (status && !['draft', 'pending', 'approved', 'rejected'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid status' });
+    }
     await template.update({
       ...(name && { name }),
       ...(body && { body }),
@@ -92,7 +99,7 @@ exports.update = async (req, res) => {
       ...(entityId !== undefined && { entityId }),
       ...(templateType && { templateType }),
       ...(isUnicode !== undefined && { isUnicode }),
-      ...(req.user.role === 'super_admin' && status && { status }),
+      ...(canSetStatus && status && { status }),
     });
     res.json({ template });
   } catch (err) {
