@@ -1,70 +1,39 @@
 const { DataTypes } = require('sequelize');
 const sequelize = require('../config/database');
-const bcrypt = require('bcryptjs');
 
+// Portal-local profile row: identity (name/phone/email/password/role/hierarchy/
+// isActive) lives only in the shared core_panel CoreUser + PortalAccess — see
+// backend/services/coreIdentity.js. This table keeps just what's genuinely
+// WhatsApp-specific: which company this person belongs to here, and their
+// WhatsApp account quotas/provider access. Other tables (Company.ownerId,
+// Campaign.createdBy, etc.) still FK to this table's own `id`.
 const User = sequelize.define('User', {
   id: {
     type: DataTypes.INTEGER,
     primaryKey: true,
     autoIncrement: true,
   },
-  name: {
-    type: DataTypes.STRING,
-    allowNull: false,
-  },
-  phone: {
-    type: DataTypes.STRING,
-    allowNull: false,
-    unique: true,
-  },
-  email: {
-    type: DataTypes.STRING,
-    allowNull: true,
-    unique: true,
-    validate: { isEmail: true },
-  },
-  password: {
-    type: DataTypes.STRING,
-    allowNull: false,
-  },
-  role: {
-    type: DataTypes.ENUM('super_admin', 'admin', 'reseller', 'user'),
-    defaultValue: 'user',
-  },
   companyId: {
     type: DataTypes.INTEGER,
     allowNull: true,
-  },
-  parentId: {
-    type: DataTypes.INTEGER,
-    allowNull: true,
-  },
-  isActive: {
-    type: DataTypes.BOOLEAN,
-    defaultValue: true,
   },
   maxWhatsappAccounts: {
     type: DataTypes.INTEGER,
     defaultValue: 1,
   },
+  // Which WhatsApp connection type(s) this user/reseller is allowed to use when
+  // creating an account: Baileys (QR scan), official Meta Cloud API, or both.
+  // Set by admin/super_admin only (see userController.updateUser).
+  whatsappProviderAccess: {
+    type: DataTypes.ENUM('baileys', 'official', 'both'),
+    defaultValue: 'baileys',
+  },
   maxUsers: {
     type: DataTypes.INTEGER,
     defaultValue: 0,
   },
-  countryCode: {
-    type: DataTypes.STRING(5),
-    defaultValue: '91',
-  },
-  dateOfBirth: {
-    type: DataTypes.DATEONLY,
-    allowNull: true,
-  },
-  personalAddress: {
-    type: DataTypes.TEXT,
-    allowNull: true,
-  },
   // Links this portal profile to its record in the shared core_panel database,
-  // which now owns the password and wallet. See backend/models/core.
+  // which owns identity, password and wallet. See backend/models/core.
   coreUserId: {
     type: DataTypes.INTEGER,
     allowNull: true,
@@ -74,28 +43,6 @@ const User = sequelize.define('User', {
   indexes: [
     { fields: ['coreUserId'] },
   ],
-  hooks: {
-    beforeCreate: async (user) => {
-      if (user.password) {
-        user.password = await bcrypt.hash(user.password, 10);
-      }
-    },
-    beforeUpdate: async (user) => {
-      if (user.changed('password')) {
-        user.password = await bcrypt.hash(user.password, 10);
-      }
-    },
-  },
 });
-
-User.prototype.validatePassword = async function (password) {
-  return bcrypt.compare(password, this.password);
-};
-
-User.prototype.toJSON = function () {
-  const values = { ...this.get() };
-  delete values.password;
-  return values;
-};
 
 module.exports = User;

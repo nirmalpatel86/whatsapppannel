@@ -1,7 +1,6 @@
 // Helpers shared by every portal's auth controller for working with the common
 // (core_panel) identity: finding/creating the one CoreUser behind a phone number and
 // granting/checking which portals they can move into.
-const crypto = require('crypto');
 const { CoreUser, PortalAccess } = require('../models/core');
 
 /**
@@ -17,6 +16,19 @@ async function findOrCreateCoreUserForPortal({ name, phone, email, password, rol
   let coreUser = await CoreUser.findOne({ where: { phone } });
   let created = false;
   if (!coreUser) {
+    // CoreUser.email is unique across the whole platform (shared identity, not per-portal),
+    // but each portal's own "email already in use" check only looks at its own local table —
+    // so a caller can pass an email already claimed by a different phone/CoreUser and get
+    // past that check, only to crash here on the DB-level unique constraint with an opaque
+    // "Validation error". Check first and fail with a clear message instead.
+    if (email) {
+      const emailOwner = await CoreUser.findOne({ where: { email } });
+      if (emailOwner) {
+        const err = new Error('Email already in use by another account');
+        err.statusCode = 400;
+        throw err;
+      }
+    }
     coreUser = await CoreUser.create({ name, phone, email: email || null, password, role, countryCode, parentId: parentId || null });
     created = true;
   }
@@ -58,14 +70,7 @@ async function provisionLocalProfile(coreUser, LocalUserModel, LocalCompanyModel
     include: [{ model: LocalCompanyModel }],
   });
   if (!localUser) {
-    localUser = await LocalUserModel.create({
-      name: coreUser.name,
-      phone: coreUser.phone,
-      email: coreUser.email,
-      password: crypto.randomBytes(24).toString('hex'),
-      role: coreUser.role,
-      coreUserId: coreUser.id,
-    });
+    localUser = await LocalUserModel.create({ coreUserId: coreUser.id });
     const company = await LocalCompanyModel.create({
       name: `${coreUser.name}'s Company`,
       ownerId: localUser.id,

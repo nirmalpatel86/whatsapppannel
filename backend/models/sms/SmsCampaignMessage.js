@@ -27,6 +27,19 @@ const SmsCampaignMessage = smsSequelize.define('SmsCampaignMessage', {
     type: DataTypes.STRING,
     allowNull: true,
   },
+  // The carrier's own id for this message, parsed out of its send-API response (see
+  // SmsRoute.dlrIdRegex). The DLR webhook looks messages up by this id to update status.
+  providerMessageId: {
+    type: DataTypes.STRING(191),
+    allowNull: true,
+  },
+  // The fully rendered text actually sent, once a personalized campaign's {#var#}
+  // placeholders are substituted per recipient. Null for non-personalized campaigns,
+  // where the campaign's own `message` is identical for every row.
+  personalizedMessage: {
+    type: DataTypes.TEXT('medium'),
+    allowNull: true,
+  },
   sentAt: {
     type: DataTypes.DATE,
     allowNull: true,
@@ -42,6 +55,7 @@ const SmsCampaignMessage = smsSequelize.define('SmsCampaignMessage', {
     { fields: ['campaignId'] },
     { fields: ['phone'] },
     { fields: ['status'] },
+    { fields: ['providerMessageId'] },
   ],
 });
 

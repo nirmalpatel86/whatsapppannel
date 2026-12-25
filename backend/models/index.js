@@ -7,8 +7,6 @@ const Chat = require('./Chat');
 const Message = require('./Message');
 const Campaign = require('./Campaign');
 const MessageTemplate = require('./MessageTemplate');
-const Wallet = require('./Wallet');
-const Transaction = require('./Transaction');
 const ContactGroup = require('./ContactGroup');
 const ContactGroupMember = require('./ContactGroupMember');
 const WhatsappApiKey = require('./WhatsappApiKey');
@@ -19,10 +17,6 @@ const ImpersonationLog = require('./ImpersonationLog');
 Company.belongsTo(User, { as: 'owner', foreignKey: 'ownerId' });
 Company.hasMany(User, { foreignKey: 'companyId', as: 'users' });
 User.belongsTo(Company, { foreignKey: 'companyId' });
-
-// User hierarchy (reseller -> users)
-User.belongsTo(User, { as: 'parent', foreignKey: 'parentId' });
-User.hasMany(User, { as: 'children', foreignKey: 'parentId' });
 
 // Company <-> WhatsappAccount
 Company.hasMany(WhatsappAccount, { foreignKey: 'companyId' });
@@ -55,18 +49,8 @@ Campaign.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
 // MessageTemplate associations
 MessageTemplate.belongsTo(Company, { foreignKey: 'companyId' });
 Company.hasMany(MessageTemplate, { foreignKey: 'companyId' });
-
-// Wallet associations
-Wallet.belongsTo(User, { foreignKey: 'userId' });
-User.hasOne(Wallet, { foreignKey: 'userId' });
-
-// Transaction associations
-Transaction.belongsTo(Wallet, { foreignKey: 'walletId' });
-Transaction.belongsTo(User, { foreignKey: 'userId' });
-Transaction.belongsTo(User, { as: 'performer', foreignKey: 'performedBy' });
-Transaction.belongsTo(Message, { foreignKey: 'messageId' });
-Transaction.belongsTo(Campaign, { foreignKey: 'campaignId' });
-Wallet.hasMany(Transaction, { foreignKey: 'walletId' });
+MessageTemplate.belongsTo(WhatsappAccount, { foreignKey: 'whatsappAccountId' });
+WhatsappAccount.hasMany(MessageTemplate, { foreignKey: 'whatsappAccountId' });
 
 // ContactGroup associations
 ContactGroup.belongsTo(Company, { foreignKey: 'companyId' });
@@ -104,8 +88,6 @@ module.exports = {
   Message,
   Campaign,
   MessageTemplate,
-  Wallet,
-  Transaction,
   ContactGroup,
   ContactGroupMember,
   WhatsappApiKey,

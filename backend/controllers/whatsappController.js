@@ -38,11 +38,25 @@ exports.createAccount = async (req, res) => {
       return res.status(400).json({ error: `Maximum WhatsApp accounts reached (${userLimit})` });
     }
 
+    const requestedProvider = req.body.provider === 'meta_cloud' ? 'meta_cloud' : 'baileys';
+    // Admin/super_admin can create an account of either provider for anyone; resellers/users
+    // are limited to what admin granted them via User.whatsappProviderAccess.
+    const isPrivileged = ['super_admin', 'admin'].includes(req.user.role);
+    if (!isPrivileged) {
+      const access = req.user.whatsappProviderAccess || 'baileys';
+      const allowed = access === 'both'
+        ? ['baileys', 'meta_cloud']
+        : access === 'official' ? ['meta_cloud'] : ['baileys'];
+      if (!allowed.includes(requestedProvider)) {
+        return res.status(403).json({ error: 'You are not permitted to create this type of WhatsApp account. Ask your admin for access.' });
+      }
+    }
+
     const account = await WhatsappAccount.create({
       companyId,
       createdBy: req.user.id,
       name: req.body.name || 'WhatsApp Account',
-      provider: 'baileys',
+      provider: requestedProvider,
     });
     res.status(201).json({ account });
   } catch (err) {
@@ -62,6 +76,10 @@ exports.connectAccount = async (req, res) => {
       if (!visibleCompanyIds.includes(account.companyId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
+    }
+
+    if (account.provider === 'meta_cloud') {
+      return res.status(400).json({ error: 'Official WhatsApp accounts connect via Embedded Signup, not QR scan. Use the "Connect Official WhatsApp" button.' });
     }
 
     await account.update({ status: 'connecting' });
@@ -128,7 +146,7 @@ exports.deleteAccount = async (req, res) => {
       }
     }
 
-    if (sessionManager.isConnected(account.id)) {
+    if (await sessionManager.isConnected(account.id)) {
       await sessionManager.disconnectSession(account.id);
     }
     await account.destroy();

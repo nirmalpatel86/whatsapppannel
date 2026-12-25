@@ -2,20 +2,17 @@ const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLat
 const pino = require('pino');
 const path = require('path');
 const fs = require('fs');
-const { WhatsappAccount, Contact, Chat, Message, ConnectionLog } = require('../models');
+const { WhatsappAccount, ConnectionLog } = require('../models');
+const messageIngest = require('./messageIngest');
+const metaCloudProvider = require('./metaCloudProvider');
 
 const sessions = new Map();
-let ioInstance = null;
 
 const setIO = (io) => {
-  ioInstance = io;
+  messageIngest.setIO(io);
 };
 
-const emitToCompany = (companyId, event, data) => {
-  if (ioInstance) {
-    ioInstance.to(`company_${companyId}`).emit(event, data);
-  }
-};
+const emitToCompany = messageIngest.emitToCompany;
 
 const logConnectionEvent = async (account, event, phone) => {
   try {
@@ -118,20 +115,7 @@ const createSession = async (accountId) => {
         const newStatus = statusMap[update.update.status];
         if (!newStatus) continue;
 
-        const message = await Message.findOne({ where: { waMessageId, whatsappAccountId: accountId } });
-        if (!message) continue;
-        if (message.direction !== 'outbound') continue;
-
-        const statusOrder = { pending: 0, sent: 1, delivered: 2, read: 3, failed: -1 };
-        if ((statusOrder[newStatus] || 0) <= (statusOrder[message.status] || 0)) continue;
-
-        await message.update({ status: newStatus });
-        emitToCompany(account.companyId, 'message_status', {
-          messageId: message.id,
-          chatId: message.chatId,
-          waMessageId,
-          status: newStatus,
-        });
+        await messageIngest.ingestStatusUpdate({ account, waMessageId, status: newStatus });
       } catch (err) {
         console.error('Error processing message status update:', err);
       }
@@ -175,19 +159,6 @@ const createSession = async (accountId) => {
       console.log('[INCOMING] Processing message from phone:', phone, 'pushName:', pushName);
 
       try {
-        let [contact] = await Contact.findOrCreate({
-          where: { companyId: account.companyId, phone },
-          defaults: { name: pushName, pushName, lastMessageAt: new Date() },
-        });
-        if (pushName && contact.pushName !== pushName) {
-          await contact.update({ pushName, name: contact.name || pushName });
-        }
-
-        let [chat] = await Chat.findOrCreate({
-          where: { contactId: contact.id, whatsappAccountId: accountId },
-          defaults: { companyId: account.companyId },
-        });
-
         const body = msg.message.conversation
           || msg.message.extendedTextMessage?.text
           || msg.message.imageMessage?.caption
@@ -215,34 +186,17 @@ const createSession = async (accountId) => {
           }
         }
 
-        const message = await Message.create({
-          chatId: chat.id,
-          whatsappAccountId: accountId,
-          contactId: contact.id,
-          companyId: account.companyId,
+        const message = await messageIngest.ingestInboundMessage({
+          account,
+          phone,
+          pushName,
           waMessageId: msg.key.id,
-          direction: 'inbound',
           type: msgType,
           body,
           mediaUrl,
-          status: 'delivered',
           timestamp: new Date(msg.messageTimestamp * 1000),
         });
-
-        await chat.update({
-          lastMessage: body || `[${msgType}]`,
-          lastMessageAt: new Date(msg.messageTimestamp * 1000),
-          unreadCount: chat.unreadCount + 1,
-        });
-
-        await contact.update({ lastMessageAt: new Date(msg.messageTimestamp * 1000) });
-
-        emitToCompany(account.companyId, 'new_message', {
-          message: message.toJSON(),
-          chat: chat.toJSON(),
-          contact: contact.toJSON(),
-        });
-        console.log('[INCOMING] Message saved and emitted, chatId:', chat.id, 'messageId:', message.id);
+        console.log('[INCOMING] Message saved and emitted, chatId:', message.chatId, 'messageId:', message.id);
       } catch (err) {
         console.error('[INCOMING] Error processing incoming message:', err);
       }
@@ -252,7 +206,7 @@ const createSession = async (accountId) => {
   return sock;
 };
 
-const sendMessage = async (accountId, phone, content) => {
+const sendViaBaileys = async (accountId, phone, content) => {
   const sock = sessions.get(accountId);
   if (!sock) throw new Error('Session not connected');
 
@@ -284,8 +238,30 @@ const sendMessage = async (accountId, phone, content) => {
   }
 };
 
+// Provider-aware dispatcher: every existing call site (whatsappController, whatsappSendController,
+// chatController, campaignController) keeps calling sessionManager.sendMessage(accountId, phone,
+// content) exactly as before — this just routes to Baileys or Meta Cloud depending on the account.
+const sendMessage = async (accountId, phone, content) => {
+  const account = await WhatsappAccount.findByPk(accountId);
+  if (!account) throw new Error('WhatsApp account not found');
+
+  if (account.provider === 'meta_cloud') {
+    if (!account.metaPhoneNumberId || !account.metaAccessToken) throw new Error('Official WhatsApp number is not connected');
+    return metaCloudProvider.sendMessage(account.metaPhoneNumberId, phone, content, account.metaAccessToken);
+  }
+  return sendViaBaileys(accountId, phone, content);
+};
+
 const getSession = (accountId) => sessions.get(accountId);
-const isConnected = (accountId) => sessions.has(accountId);
+
+// Async: Baileys connectivity is an in-memory socket; a Meta Cloud number has no persistent
+// connection, it's simply "connected" once Embedded Signup has registered it (account.status).
+const isConnected = async (accountId) => {
+  const account = await WhatsappAccount.findByPk(accountId);
+  if (!account) return false;
+  if (account.provider === 'meta_cloud') return account.status === 'connected';
+  return sessions.has(accountId);
+};
 
 const disconnectSession = async (accountId) => {
   const sock = sessions.get(accountId);

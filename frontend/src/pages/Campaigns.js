@@ -13,7 +13,8 @@ const Campaigns = () => {
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({
     name: '', whatsappAccountId: '', type: 'text',
-    messageBody: '', recipients: '', scheduledAt: '', delayBetweenMessages: 3000,
+    messageBody: '', templateName: '', templateLanguage: '',
+    recipients: '', scheduledAt: '', delayBetweenMessages: 3000,
     selectedGroupIds: [],
   });
 
@@ -46,8 +47,25 @@ const Campaigns = () => {
     }
   }, [accounts, form.whatsappAccountId]);
 
+  const selectedAccount = accounts.find(a => String(a.id) === String(form.whatsappAccountId));
+  const isOfficialAccount = selectedAccount?.provider === 'meta_cloud';
+  // Official numbers can only send pre-approved templates (Meta blocks free-form campaign
+  // blasts outside the 24h window) — see campaignController.js runCampaign/start for the
+  // matching server-side enforcement.
+  const approvedTemplatesForAccount = templates.filter(
+    t => t.status === 'approved' && String(t.whatsappAccountId) === String(form.whatsappAccountId)
+  );
+
   const createCampaign = async () => {
-    if (!form.name || !form.whatsappAccountId || !form.messageBody) {
+    if (!form.name || !form.whatsappAccountId) {
+      alert.error('Fill required fields');
+      return;
+    }
+    if (isOfficialAccount && !form.templateName) {
+      alert.error('Pick an approved template — official numbers cannot send free-form campaign messages');
+      return;
+    }
+    if (!isOfficialAccount && !form.messageBody) {
       alert.error('Fill required fields');
       return;
     }
@@ -63,8 +81,10 @@ const Campaigns = () => {
       await api.post('/campaigns', {
         name: form.name,
         whatsappAccountId: form.whatsappAccountId,
-        type: form.type,
+        type: isOfficialAccount ? 'template' : form.type,
         messageBody: form.messageBody,
+        templateName: form.templateName,
+        templateLanguage: form.templateLanguage,
         recipients,
         groupIds: form.selectedGroupIds,
         scheduledAt: form.scheduledAt || undefined,
@@ -72,7 +92,7 @@ const Campaigns = () => {
       });
       alert.success('Campaign created');
       setShowCreate(false);
-      setForm({ name: '', whatsappAccountId: '', type: 'text', messageBody: '', recipients: '', scheduledAt: '', delayBetweenMessages: 3000, selectedGroupIds: [] });
+      setForm({ name: '', whatsappAccountId: '', type: 'text', messageBody: '', templateName: '', templateLanguage: '', recipients: '', scheduledAt: '', delayBetweenMessages: 3000, selectedGroupIds: [] });
       fetchCampaigns();
     } catch (err) {
       alert.error(err.response?.data?.error || 'Failed to create');
@@ -183,54 +203,101 @@ const Campaigns = () => {
                 {accounts.map(a => <option key={a.id} value={a.id}>{a.name} ({a.phone})</option>)}
               </select>
             </div>
-            <div style={styles.field}>
-              <label style={styles.label}>Message Type</label>
-              <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} style={styles.input}>
-                <option value="text">Text</option>
-                <option value="image">Image</option>
-                <option value="template">Template</option>
-              </select>
-            </div>
+            {!isOfficialAccount && (
+              <div style={styles.field}>
+                <label style={styles.label}>Message Type</label>
+                <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} style={styles.input}>
+                  <option value="text">Text</option>
+                  <option value="image">Image</option>
+                  <option value="template">Template</option>
+                </select>
+              </div>
+            )}
             <div style={styles.field}>
               <label style={styles.label}>Delay (ms between messages)</label>
               <input type="number" value={form.delayBetweenMessages} onChange={(e) => setForm({ ...form, delayBetweenMessages: e.target.value })} style={styles.input} />
             </div>
           </div>
 
-          {/* Template picker */}
-          {templates.length > 0 && (
+          {isOfficialAccount ? (
             <div style={styles.field}>
-              <label style={styles.label}><FiFileText size={14} style={{ marginRight: 4 }} /> Use Template</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {templates.map(tpl => (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => setForm(f => ({
-                      ...f,
-                      type: 'template',
-                      messageBody: tpl.body,
-                      templateName: tpl.name,
-                    }))}
-                    style={{
-                      padding: '8px 14px', borderRadius: 8, fontSize: 15, cursor: 'pointer',
-                      border: form.templateName === tpl.name ? '2px solid #e8b931' : '1px solid #e5e7eb',
-                      background: form.templateName === tpl.name ? '#e8b93115' : '#f9fafb',
-                      color: '#111827', fontWeight: form.templateName === tpl.name ? 600 : 400,
-                    }}
-                  >
-                    {tpl.name}
-                    <span style={{ fontSize: 13, color: '#9ca3af', marginLeft: 6 }}>{tpl.category}</span>
-                  </button>
-                ))}
-              </div>
+              <label style={styles.label}><FiFileText size={14} style={{ marginRight: 4 }} /> Approved Template *</label>
+              <p style={{ margin: '0 0 8px', fontSize: 14, color: '#6b7280' }}>
+                This is an official WhatsApp number — Meta only allows pre-approved templates for campaigns.
+              </p>
+              {approvedTemplatesForAccount.length === 0 ? (
+                <p style={{ margin: 0, fontSize: 15, color: '#ef4444' }}>
+                  No approved templates for this account yet. Submit one on the Templates page and wait for Meta's approval.
+                </p>
+              ) : (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {approvedTemplatesForAccount.map(tpl => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => setForm(f => ({
+                        ...f,
+                        messageBody: tpl.body,
+                        templateName: tpl.name,
+                        templateLanguage: tpl.language,
+                      }))}
+                      style={{
+                        padding: '8px 14px', borderRadius: 8, fontSize: 15, cursor: 'pointer',
+                        border: form.templateName === tpl.name ? '2px solid #e8b931' : '1px solid #e5e7eb',
+                        background: form.templateName === tpl.name ? '#e8b93115' : '#f9fafb',
+                        color: '#111827', fontWeight: form.templateName === tpl.name ? 600 : 400,
+                      }}
+                    >
+                      {tpl.name}
+                      <span style={{ fontSize: 13, color: '#9ca3af', marginLeft: 6 }}>{tpl.category}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {form.messageBody && (
+                <div style={{ fontSize: 16, background: '#f9fafb', padding: 12, borderRadius: 10, marginTop: 10, color: '#374151', border: '1px solid #f3f4f6' }}>
+                  {form.messageBody}
+                </div>
+              )}
             </div>
-          )}
+          ) : (
+            <>
+              {templates.length > 0 && (
+                <div style={styles.field}>
+                  <label style={styles.label}><FiFileText size={14} style={{ marginRight: 4 }} /> Use Template</label>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {templates.map(tpl => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => setForm(f => ({
+                          ...f,
+                          type: 'template',
+                          messageBody: tpl.body,
+                          templateName: tpl.name,
+                          templateLanguage: tpl.language,
+                        }))}
+                        style={{
+                          padding: '8px 14px', borderRadius: 8, fontSize: 15, cursor: 'pointer',
+                          border: form.templateName === tpl.name ? '2px solid #e8b931' : '1px solid #e5e7eb',
+                          background: form.templateName === tpl.name ? '#e8b93115' : '#f9fafb',
+                          color: '#111827', fontWeight: form.templateName === tpl.name ? 600 : 400,
+                        }}
+                      >
+                        {tpl.name}
+                        <span style={{ fontSize: 13, color: '#9ca3af', marginLeft: 6 }}>{tpl.category}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
-          <div style={styles.field}>
-            <label style={styles.label}>Message Body *</label>
-            <textarea value={form.messageBody} onChange={(e) => setForm({ ...form, messageBody: e.target.value })} style={{ ...styles.input, minHeight: 100, resize: 'vertical' }} placeholder="Type your message here or select a template above..." />
-          </div>
+              <div style={styles.field}>
+                <label style={styles.label}>Message Body *</label>
+                <textarea value={form.messageBody} onChange={(e) => setForm({ ...form, messageBody: e.target.value })} style={{ ...styles.input, minHeight: 100, resize: 'vertical' }} placeholder="Type your message here or select a template above..." />
+              </div>
+            </>
+          )}
 
           {groups.length > 0 && (
             <div style={styles.field}>

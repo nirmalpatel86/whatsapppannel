@@ -8,5 +8,6 @@ router.post('/', authorize('super_admin', 'admin', 'reseller'), userController.c
 router.put('/:id', authorize('super_admin', 'admin', 'reseller'), userController.update);
 router.post('/:id/impersonate', authorize('super_admin', 'admin', 'reseller'), userController.impersonate);
 router.delete('/:id', authorize('super_admin', 'admin', 'reseller'), userController.remove);
+router.delete('/:id/purge', authorize('super_admin', 'admin'), userController.purge);
 
 module.exports = router;

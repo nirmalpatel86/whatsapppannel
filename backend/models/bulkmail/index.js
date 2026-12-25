@@ -10,8 +10,6 @@ const BmCampaign = require('./BmCampaign');
 const BmCampaignEmail = require('./BmCampaignEmail');
 const BmContactGroup = require('./BmContactGroup');
 const BmContact = require('./BmContact');
-const BmWallet = require('./BmWallet');
-const BmTransaction = require('./BmTransaction');
 const BmPlan = require('./BmPlan');
 const BmApiKey = require('./BmApiKey');
 const BmImage = require('./BmImage');
@@ -22,10 +20,6 @@ const BmImpersonationLog = require('./BmImpersonationLog');
 BmCompany.belongsTo(BmUser, { as: 'owner', foreignKey: 'ownerId' });
 BmCompany.hasMany(BmUser, { foreignKey: 'companyId', as: 'users' });
 BmUser.belongsTo(BmCompany, { foreignKey: 'companyId' });
-
-// User hierarchy
-BmUser.belongsTo(BmUser, { as: 'parent', foreignKey: 'parentId' });
-BmUser.hasMany(BmUser, { as: 'children', foreignKey: 'parentId' });
 
 // Company <-> SMTP
 BmCompany.hasMany(BmSmtp, { foreignKey: 'companyId' });
@@ -72,17 +66,6 @@ BmContactGroup.hasMany(BmContact, { foreignKey: 'groupId' });
 BmContact.belongsTo(BmContactGroup, { foreignKey: 'groupId' });
 BmContact.belongsTo(BmCompany, { foreignKey: 'companyId' });
 
-// Wallet
-BmWallet.belongsTo(BmUser, { foreignKey: 'userId' });
-BmUser.hasOne(BmWallet, { foreignKey: 'userId' });
-
-// Transactions
-BmTransaction.belongsTo(BmWallet, { foreignKey: 'walletId' });
-BmTransaction.belongsTo(BmUser, { foreignKey: 'userId' });
-BmTransaction.belongsTo(BmUser, { as: 'performer', foreignKey: 'performedBy' });
-BmTransaction.belongsTo(BmCampaign, { foreignKey: 'campaignId' });
-BmWallet.hasMany(BmTransaction, { foreignKey: 'walletId' });
-
 // API Keys
 BmApiKey.belongsTo(BmUser, { foreignKey: 'userId' });
 BmApiKey.belongsTo(BmCompany, { foreignKey: 'companyId' });
@@ -108,8 +91,6 @@ module.exports = {
   BmCampaignEmail,
   BmContactGroup,
   BmContact,
-  BmWallet,
-  BmTransaction,
   BmPlan,
   BmApiKey,
   BmImage,

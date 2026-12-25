@@ -49,7 +49,7 @@ const waApiKeyAuth = async (req, res, next) => {
 
     const apiKeyRecord = await WhatsappApiKey.findOne({
       where: { apiKey: key },
-      include: [{ model: WhatsappAccount }, { model: User, attributes: ['id', 'countryCode'] }],
+      include: [{ model: WhatsappAccount }, { model: User, attributes: ['id', 'coreUserId'] }],
     });
     if (!apiKeyRecord || !apiKeyRecord.isActive) {
       return res.status(401).json({ success: false, error: 'Invalid or inactive API key' });

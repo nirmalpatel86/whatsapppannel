@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { SmsUser, SmsCompany } = require('../models/sms');
+const { loadIdentity, mergeForAuth } = require('../services/coreIdentity');
 
 const smsAuthenticate = async (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -16,10 +17,17 @@ const smsAuthenticate = async (req, res, next) => {
     const user = await SmsUser.findByPk(decoded.id, {
       include: [{ model: SmsCompany }],
     });
-    if (!user || !user.isActive) {
+    if (!user) {
       return res.status(401).json({ error: 'Invalid or inactive user' });
     }
-    req.user = user;
+    const identity = await loadIdentity(user.coreUserId, 'sms');
+    if (!identity) {
+      return res.status(401).json({ error: 'Invalid or inactive user' });
+    }
+    req.user = mergeForAuth(user, identity);
+    if (!req.user.isActive) {
+      return res.status(401).json({ error: 'Invalid or inactive user' });
+    }
     next();
   } catch (err) {
     return res.status(401).json({ error: 'Invalid token' });

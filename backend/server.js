@@ -20,7 +20,6 @@ const rateLimit = require('express-rate-limit');
 const { Server } = require('socket.io');
 const path = require('path');
 const { sequelize, User, Company } = require('./models');
-const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const sessionManager = require('./whatsapp/sessionManager');
 
@@ -29,8 +28,9 @@ const { smsSequelize, SmsUser, SmsCompany } = require('./models/sms');
 const { bulkmailSequelize, BmUser, BmCompany } = require('./models/bulkmail');
 
 // Shared core database: Users, PortalAccess, Wallet, Transaction, DeductionRate
-const { coreSequelize } = require('./models/core');
+const { coreSequelize, CoreUser } = require('./models/core');
 const { findOrCreateCoreUserForPortal } = require('./services/coreUserProvisioning');
+const { loadIdentity, mergeForAuth } = require('./services/coreIdentity');
 
 const app = express();
 const server = http.createServer(app);
@@ -82,6 +82,10 @@ app.use('/api/core-admin', require('./routes/coreAdmin'));
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/users', require('./routes/users'));
 app.use('/api/companies', require('./routes/companies'));
+// Must be registered before /api/whatsapp below — that router's blanket
+// `authenticate` middleware would otherwise intercept /api/whatsapp/meta/webhook
+// (Meta calls it with no auth header) before Express ever reaches this one.
+app.use('/api/whatsapp/meta', require('./routes/metaCloud'));
 app.use('/api/whatsapp', require('./routes/whatsapp'));
 app.use('/api/chats', require('./routes/chats'));
 app.use('/api/contacts', require('./routes/contacts'));
@@ -108,6 +112,7 @@ app.use('/api/sms/wallet', require('./routes/sms/wallet'));
 app.use('/api/sms/transactions', require('./routes/sms/transactions'));
 app.use('/api/sms/api-keys', require('./routes/sms/apiKeys'));
 app.use('/api/sms/send-message', require('./routes/sms/send'));
+app.use('/api/sms/dlr', require('./routes/sms/dlr'));
 
 // BulkMail Routes
 app.use('/api/bulkmail/auth', require('./routes/bulkmail/auth'));
@@ -327,7 +332,9 @@ io.use(async (socket, next) => {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findByPk(decoded.id);
     if (!user) return next(new Error('Invalid user'));
-    socket.user = user;
+    const identity = await loadIdentity(user.coreUserId, 'whatsapp');
+    if (!identity) return next(new Error('Invalid user'));
+    socket.user = mergeForAuth(user, identity);
     next();
   } catch (err) {
     next(new Error('Invalid token'));
@@ -357,6 +364,16 @@ const { cleanupOldUploads } = require('./utils/cleanupUploads');
 // runs once on boot, then daily at 3 AM, so the uploads folder doesn't grow forever.
 cleanupOldUploads();
 cron.schedule('0 3 * * *', cleanupOldUploads);
+
+// A server restart/crash mid-campaign leaves rows stuck in 'running' with nothing left
+// to resume them (they're not 'scheduled', so the minute-cron below never picks them
+// back up). Resume them once on boot, picking up right after their last sent message.
+(async () => {
+  const orphaned = await SmsCampaign.findAll({ where: { status: 'running' } });
+  for (const campaign of orphaned) {
+    runSmsCampaign(campaign.id).catch(console.error);
+  }
+})();
 
 cron.schedule('* * * * *', async () => {
   const now = new Date();
@@ -405,75 +422,68 @@ const startServer = async () => {
     await bulkmailSequelize.authenticate();
     console.log('BulkMail database connected');
 
-    // Sync all databases. Plain sync() only creates missing tables — it never touches
-    // existing ones, so it's safe no matter how many times (or how fast) the process
-    // restarts. alter:true is opt-in via DB_AUTO_ALTER for local development, where
-    // picking up new/changed model fields automatically is convenient; on a server that
-    // can crash-loop (pm2, systemd, etc.) it previously re-ran ALTER TABLE ADD UNIQUE on
-    // already-indexed columns on every single restart, piling up duplicate indexes until
-    // MySQL's 64-key-per-table limit was hit. See backend/scripts/generateSchemaSql.js to
-    // (re)create a database from the models directly instead.
+    // Sync all databases. Even without alter:true, Sequelize's sync() re-issues an
+    // ADD/CHANGE UNIQUE statement for every `unique: true` column on EVERY call, existing
+    // table or not — MySQL happily creates another uniquely-suffixed duplicate index each
+    // time instead of recognizing the constraint already exists. On a server that restarts
+    // often (pm2, systemd, nodemon, every crash-loop), that piles up duplicate indexes
+    // until MySQL's 64-key-per-table limit is hit and the table can no longer be synced at
+    // all (this has already happened once on Users/WhatsappApiKeys/sms_api_keys/etc — see
+    // scripts/dedupeIndexes.js). So sync() now only runs against a database with no tables
+    // yet (first-ever boot against an empty DB) or when DB_AUTO_ALTER=true is explicitly
+    // opted into for local development. Once a database's tables exist, schema changes are
+    // applied via backend/scripts/generateSchemaSql.js + `mysql < file.sql`, never sync().
     const autoAlter = process.env.DB_AUTO_ALTER === 'true';
 
-    await coreSequelize.sync({ alter: autoAlter });
-    console.log(`Core database synced${autoAlter ? ' (alter)' : ''}`);
+    const syncIfNeeded = async (db, label) => {
+      const [tables] = await db.getQueryInterface().showAllTables
+        ? [await db.getQueryInterface().showAllTables()]
+        : [[]];
+      if (autoAlter || tables.length === 0) {
+        await db.sync({ alter: autoAlter });
+        console.log(`${label} database synced${autoAlter ? ' (alter)' : ' (fresh)'}`);
+      } else {
+        console.log(`${label} database already provisioned, skipped sync`);
+      }
+    };
 
-    await sequelize.sync({ alter: autoAlter });
-    console.log(`WhatsApp database synced${autoAlter ? ' (alter)' : ''}`);
-
-    await smsSequelize.sync({ alter: autoAlter });
-    console.log(`SMS database synced${autoAlter ? ' (alter)' : ''}`);
-
-    await bulkmailSequelize.sync({ alter: autoAlter });
-    console.log(`BulkMail database synced${autoAlter ? ' (alter)' : ''}`);
+    await syncIfNeeded(coreSequelize, 'Core');
+    await syncIfNeeded(sequelize, 'WhatsApp');
+    await syncIfNeeded(smsSequelize, 'SMS');
+    await syncIfNeeded(bulkmailSequelize, 'BulkMail');
 
     // Create each portal's default super admin if missing, sharing ONE common identity
     // across all three (same phone => findOrCreateCoreUserForPortal reuses the same
     // CoreUser and just grants this portal's access on top).
     const DEFAULT_ADMIN_PHONE = '9999999999';
+    const existingAdmin = await CoreUser.findOne({ where: { email: 'admin@admin.com', role: 'super_admin' } });
 
-    const waAdminExists = await User.findOne({ where: { role: 'super_admin' } });
-    if (!waAdminExists) {
-      const { coreUser } = await findOrCreateCoreUserForPortal({
+    if (!existingAdmin) {
+      const { coreUser: waCoreUser } = await findOrCreateCoreUserForPortal({
         name: 'Super Admin', phone: DEFAULT_ADMIN_PHONE, email: 'admin@admin.com',
         password: 'admin123', role: 'super_admin', portal: 'whatsapp',
       });
-      const admin = await User.create({
-        name: 'Super Admin', email: 'admin@admin.com', phone: DEFAULT_ADMIN_PHONE,
-        password: 'admin123', role: 'super_admin', coreUserId: coreUser.id,
-      });
-      const company = await Company.create({ name: 'Admin Company', ownerId: admin.id });
-      await admin.update({ companyId: company.id });
+      const waAdmin = await User.create({ coreUserId: waCoreUser.id });
+      const waCompany = await Company.create({ name: 'Admin Company', ownerId: waAdmin.id });
+      await waAdmin.update({ companyId: waCompany.id });
       console.log(`WhatsApp default super admin created: ${DEFAULT_ADMIN_PHONE} / admin123`);
-    }
 
-    const smsAdminExists = await SmsUser.findOne({ where: { role: 'super_admin' } });
-    if (!smsAdminExists) {
-      const { coreUser } = await findOrCreateCoreUserForPortal({
+      const { coreUser: smsCoreUser } = await findOrCreateCoreUserForPortal({
         name: 'Super Admin', phone: DEFAULT_ADMIN_PHONE,
         password: 'admin123', role: 'super_admin', portal: 'sms',
       });
-      const admin = await SmsUser.create({
-        name: 'Super Admin', phone: DEFAULT_ADMIN_PHONE,
-        password: 'admin123', role: 'super_admin', coreUserId: coreUser.id,
-      });
-      const company = await SmsCompany.create({ name: 'Admin Company', ownerId: admin.id });
-      await admin.update({ companyId: company.id });
+      const smsAdmin = await SmsUser.create({ coreUserId: smsCoreUser.id });
+      const smsCompany = await SmsCompany.create({ name: 'Admin Company', ownerId: smsAdmin.id });
+      await smsAdmin.update({ companyId: smsCompany.id });
       console.log(`SMS default super admin created: ${DEFAULT_ADMIN_PHONE} / admin123`);
-    }
 
-    const bmAdminExists = await BmUser.findOne({ where: { role: 'super_admin' } });
-    if (!bmAdminExists) {
-      const { coreUser } = await findOrCreateCoreUserForPortal({
+      const { coreUser: bmCoreUser } = await findOrCreateCoreUserForPortal({
         name: 'Super Admin', phone: DEFAULT_ADMIN_PHONE,
         password: 'admin123', role: 'super_admin', portal: 'bulkmail',
       });
-      const admin = await BmUser.create({
-        name: 'Super Admin', phone: DEFAULT_ADMIN_PHONE,
-        password: 'admin123', role: 'super_admin', coreUserId: coreUser.id,
-      });
-      const company = await BmCompany.create({ name: 'Admin Company', ownerId: admin.id });
-      await admin.update({ companyId: company.id });
+      const bmAdmin = await BmUser.create({ coreUserId: bmCoreUser.id });
+      const bmCompany = await BmCompany.create({ name: 'Admin Company', ownerId: bmAdmin.id });
+      await bmAdmin.update({ companyId: bmCompany.id });
       console.log(`BulkMail default super admin created: ${DEFAULT_ADMIN_PHONE} / admin123`);
     }
 

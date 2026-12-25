@@ -1,4 +1,6 @@
 const smsWalletService = require('../../services/smsWalletService');
+const { SmsBlocklist, SmsContact } = require('../../models/sms');
+const { Op } = require('sequelize');
 const http = require('http');
 const https = require('https');
 
@@ -60,6 +62,19 @@ exports.sendMessage = async (req, res) => {
     const route = apiKeyRecord.SmsRoute;
     if (!route || !route.apiUrl) {
       return res.status(400).json({ success: false, error: 'No SMS route configured for this API key' });
+    }
+
+    if (apiKeyRecord.SmsSenderId && apiKeyRecord.SmsSenderId.status !== 'approved') {
+      return res.status(400).json({ success: false, error: `Sender ID "${apiKeyRecord.SmsSenderId.senderId}" is not yet approved` });
+    }
+
+    const normalizedTo = String(to).replace(/\D/g, '');
+    const [blocked, dndContact] = await Promise.all([
+      SmsBlocklist.findOne({ where: { companyId: apiKeyRecord.companyId, phone: normalizedTo } }),
+      SmsContact.findOne({ where: { companyId: apiKeyRecord.companyId, phone: normalizedTo, [Op.or]: [{ isDnd: true }, { isBlocked: true }] } }),
+    ]);
+    if (blocked || dndContact) {
+      return res.status(403).json({ success: false, error: 'Recipient is on the DND/blocklist' });
     }
 
     const isUnicode = /[^\u0000-\u007F]/.test(message);

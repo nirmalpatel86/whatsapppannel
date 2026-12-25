@@ -1,12 +1,12 @@
 -- Schema for leadofy_bulkmail -- generated from Sequelize models by scripts/generateSchemaSql.js
--- Generated 2026-12-23T03:50:58.406Z
+-- Generated 2026-12-25T06:37:33.116Z
 -- Apply with: mysql -u USER -p leadofy_bulkmail < database/schema/bulkmail_panel.sql
 -- Re-run the generator (not sequelize.sync({ alter: true })) whenever models change.
 
 CREATE DATABASE IF NOT EXISTS `leadofy_bulkmail`;
 USE `leadofy_bulkmail`;
 
-CREATE TABLE IF NOT EXISTS `bm_users` (`id` INTEGER auto_increment , `name` VARCHAR(255) NOT NULL, `phone` VARCHAR(255) NOT NULL UNIQUE, `email` VARCHAR(255), `password` VARCHAR(255) NOT NULL, `role` ENUM('super_admin', 'admin', 'reseller', 'user') DEFAULT 'user', `companyId` INTEGER, `parentId` INTEGER, `isActive` TINYINT(1) DEFAULT true, `maxUsers` INTEGER DEFAULT 0, `businessName` VARCHAR(255), `businessEmail` VARCHAR(255), `brand` VARCHAR(255), `logo` VARCHAR(255), `billingAddress` TEXT, `perHrLimit` INTEGER DEFAULT 100, `dateOfBirth` DATE, `personalAddress` TEXT, `coreUserId` INTEGER, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS `bm_users` (`id` INTEGER auto_increment , `companyId` INTEGER, `maxUsers` INTEGER DEFAULT 0, `businessName` VARCHAR(255), `businessEmail` VARCHAR(255), `brand` VARCHAR(255), `logo` VARCHAR(255), `billingAddress` TEXT, `perHrLimit` INTEGER DEFAULT 100, `coreUserId` INTEGER, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, `parentId` INTEGER, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
 ALTER TABLE `bm_users` ADD INDEX `bm_users_core_user_id` (`coreUserId`);
 
@@ -44,18 +44,6 @@ ALTER TABLE `bm_contacts` ADD INDEX `bm_contacts_company_id_email` (`companyId`,
 
 ALTER TABLE `bm_contacts` ADD INDEX `bm_contacts_group_id` (`groupId`);
 
-CREATE TABLE IF NOT EXISTS `bm_wallets` (`id` INTEGER auto_increment , `userId` INTEGER NOT NULL UNIQUE, `balance` DECIMAL(12,4) DEFAULT 0, `currency` VARCHAR(3) DEFAULT 'INR', `totalRecharged` DECIMAL(12,4) DEFAULT 0, `totalSpent` DECIMAL(12,4) DEFAULT 0, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS `bm_transactions` (`id` INTEGER auto_increment , `walletId` INTEGER NOT NULL, `userId` INTEGER NOT NULL, `type` ENUM('recharge', 'deduction', 'refund') NOT NULL, `amount` DECIMAL(12,4) NOT NULL, `balanceAfter` DECIMAL(12,4) NOT NULL, `description` VARCHAR(255), `campaignId` INTEGER, `emailCount` INTEGER, `performedBy` INTEGER, `reference` VARCHAR(255), `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
-
-ALTER TABLE `bm_transactions` ADD INDEX `bm_transactions_wallet_id` (`walletId`);
-
-ALTER TABLE `bm_transactions` ADD INDEX `bm_transactions_user_id` (`userId`);
-
-ALTER TABLE `bm_transactions` ADD INDEX `bm_transactions_type` (`type`);
-
-ALTER TABLE `bm_transactions` ADD INDEX `bm_transactions_created_at` (`createdAt`);
-
 CREATE TABLE IF NOT EXISTS `bm_plans` (`id` INTEGER auto_increment , `name` VARCHAR(255) NOT NULL, `emailCount` INTEGER NOT NULL, `validityDays` INTEGER NOT NULL, `price` DECIMAL(10,2) NOT NULL, `description` TEXT, `isActive` TINYINT(1) DEFAULT true, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS `bm_api_keys` (`id` INTEGER auto_increment , `userId` INTEGER NOT NULL, `companyId` INTEGER NOT NULL, `name` VARCHAR(255) NOT NULL, `apiKey` VARCHAR(64) NOT NULL UNIQUE, `senderId` INTEGER, `isActive` TINYINT(1) DEFAULT true, `lastUsedAt` DATETIME, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
@@ -66,21 +54,7 @@ CREATE TABLE IF NOT EXISTS `bm_spam_words` (`id` INTEGER auto_increment , `word`
 
 CREATE TABLE IF NOT EXISTS `bm_impersonation_logs` (`id` INTEGER auto_increment , `actorId` INTEGER NOT NULL, `actorRole` VARCHAR(255) NOT NULL, `targetUserId` INTEGER NOT NULL, `companyId` INTEGER, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
-ALTER TABLE `bm_users` CHANGE `name` `name` VARCHAR(255) NOT NULL;
-
-ALTER TABLE `bm_users` CHANGE `phone` `phone` VARCHAR(255) NOT NULL UNIQUE;
-
-ALTER TABLE `bm_users` CHANGE `email` `email` VARCHAR(255);
-
-ALTER TABLE `bm_users` CHANGE `password` `password` VARCHAR(255) NOT NULL;
-
-ALTER TABLE `bm_users` CHANGE `role` `role` ENUM('super_admin', 'admin', 'reseller', 'user') DEFAULT 'user';
-
 ALTER TABLE `bm_users` ADD FOREIGN KEY (`companyId`) REFERENCES `bm_companies` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
-
-ALTER TABLE `bm_users` ADD FOREIGN KEY (`parentId`) REFERENCES `bm_users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
-
-ALTER TABLE `bm_users` CHANGE `isActive` `isActive` TINYINT(1) DEFAULT true;
 
 ALTER TABLE `bm_users` CHANGE `maxUsers` `maxUsers` INTEGER DEFAULT 0;
 
@@ -96,15 +70,13 @@ ALTER TABLE `bm_users` CHANGE `billingAddress` `billingAddress` TEXT;
 
 ALTER TABLE `bm_users` CHANGE `perHrLimit` `perHrLimit` INTEGER DEFAULT 100;
 
-ALTER TABLE `bm_users` CHANGE `dateOfBirth` `dateOfBirth` DATE;
-
-ALTER TABLE `bm_users` CHANGE `personalAddress` `personalAddress` TEXT;
-
 ALTER TABLE `bm_users` CHANGE `coreUserId` `coreUserId` INTEGER;
 
 ALTER TABLE `bm_users` CHANGE `createdAt` `createdAt` DATETIME NOT NULL;
 
 ALTER TABLE `bm_users` CHANGE `updatedAt` `updatedAt` DATETIME NOT NULL;
+
+ALTER TABLE `bm_users` ADD FOREIGN KEY (`parentId`) REFERENCES `bm_users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 ALTER TABLE `bm_companies` CHANGE `name` `name` VARCHAR(255) NOT NULL;
 
@@ -325,44 +297,6 @@ ALTER TABLE `bm_contacts` CHANGE `isActive` `isActive` TINYINT(1) DEFAULT true;
 ALTER TABLE `bm_contacts` CHANGE `createdAt` `createdAt` DATETIME NOT NULL;
 
 ALTER TABLE `bm_contacts` CHANGE `updatedAt` `updatedAt` DATETIME NOT NULL;
-
-ALTER TABLE `bm_wallets` ADD FOREIGN KEY (`userId`) REFERENCES `bm_users` (`id`) ON DELETE NO ACTION ON UPDATE CASCADE;
-
-ALTER TABLE `bm_wallets` CHANGE `balance` `balance` DECIMAL(12,4) DEFAULT 0;
-
-ALTER TABLE `bm_wallets` CHANGE `currency` `currency` VARCHAR(3) DEFAULT 'INR';
-
-ALTER TABLE `bm_wallets` CHANGE `totalRecharged` `totalRecharged` DECIMAL(12,4) DEFAULT 0;
-
-ALTER TABLE `bm_wallets` CHANGE `totalSpent` `totalSpent` DECIMAL(12,4) DEFAULT 0;
-
-ALTER TABLE `bm_wallets` CHANGE `createdAt` `createdAt` DATETIME NOT NULL;
-
-ALTER TABLE `bm_wallets` CHANGE `updatedAt` `updatedAt` DATETIME NOT NULL;
-
-ALTER TABLE `bm_transactions` ADD FOREIGN KEY (`walletId`) REFERENCES `bm_wallets` (`id`) ON DELETE NO ACTION ON UPDATE CASCADE;
-
-ALTER TABLE `bm_transactions` ADD FOREIGN KEY (`userId`) REFERENCES `bm_users` (`id`) ON DELETE NO ACTION ON UPDATE CASCADE;
-
-ALTER TABLE `bm_transactions` CHANGE `type` `type` ENUM('recharge', 'deduction', 'refund') NOT NULL;
-
-ALTER TABLE `bm_transactions` CHANGE `amount` `amount` DECIMAL(12,4) NOT NULL;
-
-ALTER TABLE `bm_transactions` CHANGE `balanceAfter` `balanceAfter` DECIMAL(12,4) NOT NULL;
-
-ALTER TABLE `bm_transactions` CHANGE `description` `description` VARCHAR(255);
-
-ALTER TABLE `bm_transactions` ADD FOREIGN KEY (`campaignId`) REFERENCES `bm_campaigns` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
-
-ALTER TABLE `bm_transactions` CHANGE `emailCount` `emailCount` INTEGER;
-
-ALTER TABLE `bm_transactions` ADD FOREIGN KEY (`performedBy`) REFERENCES `bm_users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
-
-ALTER TABLE `bm_transactions` CHANGE `reference` `reference` VARCHAR(255);
-
-ALTER TABLE `bm_transactions` CHANGE `createdAt` `createdAt` DATETIME NOT NULL;
-
-ALTER TABLE `bm_transactions` CHANGE `updatedAt` `updatedAt` DATETIME NOT NULL;
 
 ALTER TABLE `bm_plans` CHANGE `name` `name` VARCHAR(255) NOT NULL;
 

@@ -1,5 +1,5 @@
 -- Schema for leadofy_core -- generated from Sequelize models by scripts/generateSchemaSql.js
--- Generated 2026-12-23T02:35:06.456Z
+-- Generated 2026-12-24T04:44:11.736Z
 -- Apply with: mysql -u USER -p leadofy_core < database/schema/core_panel.sql
 -- Re-run the generator (not sequelize.sync({ alter: true })) whenever models change.
 

@@ -44,6 +44,21 @@ const WhatsappAccount = sequelize.define('WhatsappAccount', {
     type: DataTypes.ENUM('baileys', 'meta_cloud'),
     defaultValue: 'baileys',
   },
+  // Per-client isolated Meta app credentials (each client owns their own Meta app/Business
+  // Manager and pastes these in themselves — see controllers/metaCloudController.js).
+  // Never returned in toJSON below.
+  metaAppId: {
+    type: DataTypes.STRING,
+    allowNull: true,
+  },
+  metaAppSecret: {
+    type: DataTypes.STRING,
+    allowNull: true,
+  },
+  metaAccessToken: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
 }, {
   timestamps: true,
 });
@@ -51,6 +66,8 @@ const WhatsappAccount = sequelize.define('WhatsappAccount', {
 WhatsappAccount.prototype.toJSON = function () {
   const values = { ...this.get() };
   delete values.sessionData;
+  delete values.metaAppSecret;
+  delete values.metaAccessToken;
   return values;
 };
 

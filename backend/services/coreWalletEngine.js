@@ -9,7 +9,7 @@
 //
 // A per-user, per-portal DeductionRate (set by an admin) always wins over the portal's
 // own default pricing when present.
-const { sequelize: coreSequelize, Wallet, Transaction, DeductionRate, CoreUser } = require('../models/core');
+const { coreSequelize, Wallet, Transaction, DeductionRate, CoreUser } = require('../models/core');
 
 async function resolveCoreUserId(LocalUserModel, localUserId) {
   const localUser = await LocalUserModel.findByPk(localUserId, { attributes: ['id', 'coreUserId'] });

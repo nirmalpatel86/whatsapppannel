@@ -1,4 +1,5 @@
-const { Campaign, WhatsappAccount, Contact, Message, Chat, ContactGroup, User, Transaction } = require('../models');
+const { Campaign, WhatsappAccount, Contact, Message, Chat, ContactGroup, User, MessageTemplate } = require('../models');
+const { Transaction } = require('../models/core');
 const sessionManager = require('../whatsapp/sessionManager');
 const walletService = require('../services/walletService');
 const { Op } = require('sequelize');
@@ -108,6 +109,26 @@ exports.start = async (req, res) => {
       return res.status(400).json({ error: 'Campaign cannot be started' });
     }
 
+    // Official (Meta Cloud) numbers can't send free-form campaign blasts — Meta requires
+    // a pre-approved template for any outbound message outside the 24h customer-service window.
+    const account = await WhatsappAccount.findByPk(campaign.whatsappAccountId);
+    if (account?.provider === 'meta_cloud') {
+      if (!campaign.templateName) {
+        return res.status(400).json({ error: 'This is an official WhatsApp number — pick an approved message template for this campaign before starting it.' });
+      }
+      const approvedTemplate = await MessageTemplate.findOne({
+        where: {
+          whatsappAccountId: account.id,
+          name: campaign.templateName,
+          language: campaign.templateLanguage || 'en',
+          status: 'approved',
+        },
+      });
+      if (!approvedTemplate) {
+        return res.status(400).json({ error: `Template "${campaign.templateName}" is not approved yet for this account. Submit it and wait for Meta's approval before starting the campaign.` });
+      }
+    }
+
     // Check balance for remaining messages
     const remaining = campaign.totalRecipients - campaign.sentCount;
     const category = campaign.type === 'template' ? 'marketing' : 'text_only';
@@ -156,6 +177,9 @@ async function runCampaign(campaignId) {
   const campaign = await Campaign.findByPk(campaignId);
   if (!campaign || campaign.status !== 'running') return;
 
+  const account = await WhatsappAccount.findByPk(campaign.whatsappAccountId);
+  const isOfficial = account?.provider === 'meta_cloud';
+
   const recipients = campaign.recipients;
   let sentCount = campaign.sentCount;
   let failedCount = campaign.failedCount;
@@ -175,11 +199,11 @@ async function runCampaign(campaignId) {
         break;
       }
 
-      await sessionManager.sendMessage(campaign.whatsappAccountId, phone, {
-        type: campaign.type,
-        body: campaign.messageBody,
-        mediaUrl: campaign.mediaUrl,
-      });
+      const content = isOfficial
+        ? { template: { name: campaign.templateName, language: campaign.templateLanguage || 'en', components: campaign.templateParams } }
+        : { type: campaign.type, body: campaign.messageBody, mediaUrl: campaign.mediaUrl };
+
+      await sessionManager.sendMessage(campaign.whatsappAccountId, phone, content);
 
       let [contact] = await Contact.findOrCreate({
         where: { companyId: campaign.companyId, phone },
@@ -245,7 +269,7 @@ exports.exportCsv = async (req, res) => {
     }
 
     const sentTransactions = await Transaction.findAll({
-      where: { campaignId: campaign.id },
+      where: { campaignId: campaign.id, portal: 'whatsapp' },
       attributes: ['recipientPhone', 'createdAt'],
       raw: true,
     });

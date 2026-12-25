@@ -67,12 +67,11 @@ exports.login = async (req, res) => {
     const portal = PORTAL_PRIORITY.find((p) => portals.includes(p)) || portals[0];
     const { LocalUserModel, LocalCompanyModel, authController } = PORTALS[portal]();
 
+    // portals is already filtered to PortalAccess.isActive === true (see getUserPortals),
+    // so the chosen portal is confirmed active — no separate local isActive check needed.
     const localUser = await provisionLocalProfile(coreUser, LocalUserModel, LocalCompanyModel);
-    if (!localUser.isActive) {
-      return res.status(403).json({ error: 'Account is deactivated' });
-    }
 
-    const token = authController.generateToken(localUser, coreUser.id);
+    const token = authController.generateToken(localUser, coreUser);
     const user = await authController.buildUserPayload(localUser, coreUser);
     res.json({ token, user, service: portal });
   } catch (err) {
@@ -105,12 +104,10 @@ exports.switchPortal = async (req, res) => {
 
     const { LocalUserModel, LocalCompanyModel, authController } = PORTALS[portal]();
 
+    // hasPortalAccess above already confirmed PortalAccess.isActive for this portal.
     const localUser = await provisionLocalProfile(coreUser, LocalUserModel, LocalCompanyModel);
-    if (!localUser.isActive) {
-      return res.status(403).json({ error: 'Account is deactivated' });
-    }
 
-    const token = authController.generateToken(localUser, coreUser.id);
+    const token = authController.generateToken(localUser, coreUser);
     const user = await authController.buildUserPayload(localUser, coreUser);
     res.json({ token, user });
   } catch (err) {

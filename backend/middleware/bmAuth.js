@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { BmUser, BmCompany } = require('../models/bulkmail');
+const { loadIdentity, mergeForAuth } = require('../services/coreIdentity');
 
 const bmAuthenticate = async (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -16,10 +17,17 @@ const bmAuthenticate = async (req, res, next) => {
     const user = await BmUser.findByPk(decoded.id, {
       include: [{ model: BmCompany }],
     });
-    if (!user || !user.isActive) {
+    if (!user) {
       return res.status(401).json({ error: 'Invalid or inactive user' });
     }
-    req.user = user;
+    const identity = await loadIdentity(user.coreUserId, 'bulkmail');
+    if (!identity) {
+      return res.status(401).json({ error: 'Invalid or inactive user' });
+    }
+    req.user = mergeForAuth(user, identity);
+    if (!req.user.isActive) {
+      return res.status(401).json({ error: 'Invalid or inactive user' });
+    }
     next();
   } catch (err) {
     return res.status(401).json({ error: 'Invalid token' });

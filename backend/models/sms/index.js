@@ -9,8 +9,6 @@ const SmsCampaignMessage = require('./SmsCampaignMessage');
 const SmsContact = require('./SmsContact');
 const SmsContactGroup = require('./SmsContactGroup');
 const SmsContactGroupMember = require('./SmsContactGroupMember');
-const SmsWallet = require('./SmsWallet');
-const SmsTransaction = require('./SmsTransaction');
 const SmsApiKey = require('./SmsApiKey');
 const SmsBlocklist = require('./SmsBlocklist');
 const SmsImpersonationLog = require('./SmsImpersonationLog');
@@ -19,10 +17,6 @@ const SmsImpersonationLog = require('./SmsImpersonationLog');
 SmsCompany.belongsTo(SmsUser, { as: 'owner', foreignKey: 'ownerId' });
 SmsCompany.hasMany(SmsUser, { foreignKey: 'companyId', as: 'users' });
 SmsUser.belongsTo(SmsCompany, { foreignKey: 'companyId' });
-
-// User hierarchy
-SmsUser.belongsTo(SmsUser, { as: 'parent', foreignKey: 'parentId' });
-SmsUser.hasMany(SmsUser, { as: 'children', foreignKey: 'parentId' });
 
 // Company <-> SenderIds
 SmsCompany.hasMany(SmsSenderId, { foreignKey: 'companyId' });
@@ -59,18 +53,6 @@ SmsContactGroup.hasMany(SmsContactGroupMember, { foreignKey: 'groupId' });
 SmsContactGroupMember.belongsTo(SmsContactGroup, { foreignKey: 'groupId' });
 SmsContactGroupMember.belongsTo(SmsContact, { foreignKey: 'contactId' });
 
-// Wallet
-SmsWallet.belongsTo(SmsUser, { foreignKey: 'userId' });
-SmsUser.hasOne(SmsWallet, { foreignKey: 'userId' });
-
-// Transactions
-SmsTransaction.belongsTo(SmsWallet, { foreignKey: 'walletId' });
-SmsTransaction.belongsTo(SmsUser, { foreignKey: 'userId' });
-SmsTransaction.belongsTo(SmsUser, { as: 'performer', foreignKey: 'performedBy' });
-SmsTransaction.belongsTo(SmsCampaign, { foreignKey: 'campaignId' });
-SmsTransaction.belongsTo(SmsRoute, { foreignKey: 'routeId' });
-SmsWallet.hasMany(SmsTransaction, { foreignKey: 'walletId' });
-
 // API Keys
 SmsApiKey.belongsTo(SmsUser, { foreignKey: 'userId' });
 SmsApiKey.belongsTo(SmsCompany, { foreignKey: 'companyId' });
@@ -96,8 +78,6 @@ module.exports = {
   SmsContact,
   SmsContactGroup,
   SmsContactGroupMember,
-  SmsWallet,
-  SmsTransaction,
   SmsApiKey,
   SmsBlocklist,
   SmsImpersonationLog,

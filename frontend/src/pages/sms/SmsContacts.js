@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../../services/api';
 import Swal from 'sweetalert2';
-import { FiPlus, FiX, FiSearch, FiEdit2, FiTrash2, FiUpload, FiDownload, FiUsers, FiCheckSquare, FiSquare } from 'react-icons/fi';
+import { FiPlus, FiX, FiSearch, FiEdit2, FiTrash2, FiUpload, FiDownload, FiUsers, FiCheckSquare, FiSquare, FiShield } from 'react-icons/fi';
 
 const SmsContacts = () => {
+  const [tab, setTab] = useState('contacts');
   const [contacts, setContacts] = useState([]);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -19,6 +20,59 @@ const SmsContacts = () => {
   const [bulkResult, setBulkResult] = useState(null);
   const [selected, setSelected] = useState(new Set());
   const bulkRef = useRef(null);
+
+  // Blocklist (DND) tab
+  const [blocklist, setBlocklist] = useState([]);
+  const [blocklistLoading, setBlocklistLoading] = useState(false);
+  const [showAddBlock, setShowAddBlock] = useState(false);
+  const [blockForm, setBlockForm] = useState({ phone: '', reason: '' });
+  const [showBlockBulk, setShowBlockBulk] = useState(false);
+  const [blockBulkFile, setBlockBulkFile] = useState(null);
+  const [blockBulkResult, setBlockBulkResult] = useState(null);
+  const blockBulkRef = useRef(null);
+
+  const fetchBlocklist = useCallback(async () => {
+    setBlocklistLoading(true);
+    try {
+      const res = await api.get('/sms/contacts/blocklist');
+      setBlocklist(res.data.blocklist || []);
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Error', text: 'Failed to load blocklist', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false });
+    } finally {
+      setBlocklistLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { if (tab === 'blocklist') fetchBlocklist(); }, [tab, fetchBlocklist]);
+
+  const addToBlocklist = async () => {
+    if (!blockForm.phone.trim()) { Swal.fire({ icon: 'warning', title: 'Required', text: 'Phone number is required' }); return; }
+    setSubmitting(true);
+    try {
+      await api.post('/sms/contacts/blocklist', blockForm);
+      Swal.fire({ icon: 'success', title: 'Added!', timer: 1200, showConfirmButton: false });
+      setShowAddBlock(false); setBlockForm({ phone: '', reason: '' }); fetchBlocklist();
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || 'Failed' });
+    } finally { setSubmitting(false); }
+  };
+
+  const removeFromBlocklist = async (id) => {
+    const r = await Swal.fire({ title: 'Remove from blocklist?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#ef4444', confirmButtonText: 'Remove' });
+    if (!r.isConfirmed) return;
+    try { await api.delete(`/sms/contacts/blocklist/${id}`); fetchBlocklist(); } catch (err) { Swal.fire({ icon: 'error', title: 'Error', text: 'Failed' }); }
+  };
+
+  const blockBulkUpload = async () => {
+    if (!blockBulkFile) return;
+    setSubmitting(true); setBlockBulkResult(null);
+    try {
+      const fd = new FormData(); fd.append('file', blockBulkFile);
+      const res = await api.post('/sms/contacts/blocklist/bulk-import', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      setBlockBulkResult(res.data); fetchBlocklist();
+    } catch (err) { Swal.fire({ icon: 'error', title: 'Error', text: 'Upload failed' }); }
+    finally { setSubmitting(false); }
+  };
 
   const fetchContacts = useCallback(async () => {
     setLoading(true);
@@ -92,21 +146,33 @@ const SmsContacts = () => {
     <div style={{ padding: '24px 28px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
-          <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>SMS Contacts</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} contacts</p>
+          <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>{tab === 'contacts' ? 'SMS Contacts' : 'Blocklist (DND)'}</h2>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{tab === 'contacts' ? `${total} contacts` : `${blocklist.length} blocked numbers`}</p>
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <div style={styles.searchBox}>
-            <FiSearch size={15} color="#9ca3af" />
-            <input value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} placeholder="Search..." style={styles.searchInput} />
-            {search && <button onClick={() => { setSearch(''); setPage(1); }} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af' }}><FiX size={14} /></button>}
+        {tab === 'contacts' ? (
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <div style={styles.searchBox}>
+              <FiSearch size={15} color="#9ca3af" />
+              <input value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} placeholder="Search..." style={styles.searchInput} />
+              {search && <button onClick={() => { setSearch(''); setPage(1); }} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af' }}><FiX size={14} /></button>}
+            </div>
+            <button onClick={() => { setBulkFile(null); setBulkResult(null); setShowBulk(true); }} style={styles.outlineBtn}><FiUpload size={15} /> Bulk Upload</button>
+            <button onClick={() => { setForm({ name: '', phone: '', email: '', isDnd: false }); setShowAdd(true); }} style={styles.primaryBtn}><FiPlus size={18} /> Add Contact</button>
           </div>
-          <button onClick={() => { setBulkFile(null); setBulkResult(null); setShowBulk(true); }} style={styles.outlineBtn}><FiUpload size={15} /> Bulk Upload</button>
-          <button onClick={() => { setForm({ name: '', phone: '', email: '', isDnd: false }); setShowAdd(true); }} style={styles.primaryBtn}><FiPlus size={18} /> Add Contact</button>
-        </div>
+        ) : (
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <button onClick={() => { setBlockBulkFile(null); setBlockBulkResult(null); setShowBlockBulk(true); }} style={styles.outlineBtn}><FiUpload size={15} /> Bulk Import</button>
+            <button onClick={() => { setBlockForm({ phone: '', reason: '' }); setShowAddBlock(true); }} style={styles.primaryBtn}><FiPlus size={18} /> Add to Blocklist</button>
+          </div>
+        )}
       </div>
 
-      {selected.size > 0 && (
+      <div style={{ display: 'flex', gap: 4, marginBottom: 20, background: '#f3f4f6', padding: 4, borderRadius: 10, width: 'fit-content' }}>
+        <button onClick={() => setTab('contacts')} style={{ ...styles.tabBtn, ...(tab === 'contacts' ? styles.tabBtnActive : {}) }}><FiUsers size={14} /> Contacts</button>
+        <button onClick={() => setTab('blocklist')} style={{ ...styles.tabBtn, ...(tab === 'blocklist' ? styles.tabBtnActive : {}) }}><FiShield size={14} /> Blocklist (DND)</button>
+      </div>
+
+      {tab === 'contacts' && selected.size > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 20px', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 12, marginBottom: 16 }}>
           <span style={{ fontSize: 16, fontWeight: 600, color: '#111827' }}>{selected.size} selected</span>
           <button onClick={bulkDelete} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: 10, cursor: 'pointer', fontSize: 15, fontWeight: 600 }}><FiTrash2 size={14} /> Delete</button>
@@ -168,6 +234,8 @@ const SmsContacts = () => {
         </div>
       )}
 
+      {tab === 'contacts' && (
+        <>
       <div style={styles.tableWrapper}>
         <table style={styles.table}>
           <thead>
@@ -221,6 +289,93 @@ const SmsContacts = () => {
           <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages} style={styles.pageBtn}>Next</button>
         </div>
       )}
+      </>
+      )}
+
+      {tab === 'blocklist' && (
+        <>
+      <div style={styles.tableWrapper}>
+        <table style={styles.table}>
+          <thead>
+            <tr>
+              <th style={styles.th}>Phone</th>
+              <th style={styles.th}>Reason</th>
+              <th style={styles.th}>Added</th>
+              <th style={styles.th}>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {blocklist.map(b => (
+              <tr key={b.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                <td style={{ ...styles.td, fontFamily: 'monospace', fontSize: 15, color: '#111827', fontWeight: 500 }}>{b.phone}</td>
+                <td style={{ ...styles.td, color: '#6b7280', fontSize: 15 }}>{b.reason || '-'}</td>
+                <td style={{ ...styles.td, fontSize: 14, color: '#9ca3af' }}>{new Date(b.createdAt).toLocaleDateString('en-IN')}</td>
+                <td style={styles.td}>
+                  <button onClick={() => removeFromBlocklist(b.id)} style={styles.actionBtn}><FiTrash2 size={14} color="#ef4444" /></button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {blocklist.length === 0 && !blocklistLoading && (
+          <div style={{ padding: 60, textAlign: 'center', color: '#9ca3af' }}>
+            <FiShield size={36} style={{ opacity: 0.3, marginBottom: 8 }} />
+            <p style={{ margin: 0, fontWeight: 500, color: '#6b7280' }}>No blocked numbers</p>
+            <p style={{ margin: '4px 0 0', fontSize: 15 }}>Numbers added here are skipped by every campaign and single send</p>
+          </div>
+        )}
+      </div>
+      </>
+      )}
+
+      {showAddBlock && (
+        <div style={styles.modalOverlay} onClick={() => setShowAddBlock(false)}>
+          <div style={{ ...styles.modal, maxWidth: 480 }} onClick={e => e.stopPropagation()}>
+            <div style={styles.modalHeader}>
+              <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Add to Blocklist</h3>
+              <button onClick={() => setShowAddBlock(false)} style={{ background: '#f3f4f6', border: 'none', cursor: 'pointer', color: '#9ca3af', padding: 6, borderRadius: 8 }}><FiX size={18} /></button>
+            </div>
+            <div style={{ padding: '20px 24px' }}>
+              <div style={{ display: 'grid', gap: 16 }}>
+                <div style={styles.field}><label style={styles.label}>Phone *</label><input value={blockForm.phone} onChange={e => setBlockForm(f => ({ ...f, phone: e.target.value }))} style={styles.input} placeholder="919876543210" /></div>
+                <div style={styles.field}><label style={styles.label}>Reason</label><input value={blockForm.reason} onChange={e => setBlockForm(f => ({ ...f, reason: e.target.value }))} style={styles.input} placeholder="e.g. opted out" /></div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, padding: '16px 24px', borderTop: '1px solid #f3f4f6', background: '#f9fafb' }}>
+              <button onClick={() => setShowAddBlock(false)} style={styles.outlineBtn}>Cancel</button>
+              <button onClick={addToBlocklist} disabled={submitting} style={styles.primaryBtn}>{submitting ? 'Saving...' : 'Add'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showBlockBulk && (
+        <div style={styles.modalOverlay} onClick={() => setShowBlockBulk(false)}>
+          <div style={{ ...styles.modal, maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+            <div style={styles.modalHeader}>
+              <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Bulk Import Blocklist</h3>
+              <button onClick={() => setShowBlockBulk(false)} style={{ background: '#f3f4f6', border: 'none', cursor: 'pointer', color: '#9ca3af', padding: 6, borderRadius: 8 }}><FiX size={18} /></button>
+            </div>
+            <div style={{ padding: '20px 24px' }}>
+              <p style={{ margin: '0 0 12px', fontSize: 14, color: '#6b7280' }}>CSV with a "Phone" column (and an optional "Reason" column)</p>
+              <div style={{ background: '#f9fafb', border: '2px dashed #d1d5db', borderRadius: 12, padding: 24, textAlign: 'center' }}>
+                <input ref={blockBulkRef} type="file" accept=".csv" onChange={e => { setBlockBulkFile(e.target.files[0] || null); setBlockBulkResult(null); }} style={{ display: 'none' }} />
+                <button onClick={() => blockBulkRef.current?.click()} style={styles.outlineBtn}>Choose CSV File</button>
+                {blockBulkFile && <div style={{ marginTop: 10, fontSize: 15, color: '#111827' }}>{blockBulkFile.name} ({(blockBulkFile.size / 1024).toFixed(1)} KB)</div>}
+              </div>
+              {blockBulkResult && (
+                <div style={{ marginTop: 16, padding: 16, background: blockBulkResult.imported > 0 ? '#f0fdf4' : '#fef2f2', borderRadius: 12, border: `1px solid ${blockBulkResult.imported > 0 ? '#bbf7d0' : '#fecaca'}` }}>
+                  <div style={{ fontSize: 15 }}>Imported: <b>{blockBulkResult.imported}</b> | Skipped: <b>{blockBulkResult.skipped}</b></div>
+                </div>
+              )}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, padding: '16px 24px', borderTop: '1px solid #f3f4f6', background: '#f9fafb' }}>
+              <button onClick={() => setShowBlockBulk(false)} style={styles.outlineBtn}>Close</button>
+              <button onClick={blockBulkUpload} disabled={!blockBulkFile || submitting} style={{ ...styles.primaryBtn, opacity: !blockBulkFile ? 0.5 : 1 }}>{submitting ? 'Uploading...' : 'Upload & Import'}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -242,6 +397,8 @@ const styles = {
   td: { padding: '12px 16px', fontSize: 16 },
   actionBtn: { background: '#f9fafb', border: '1px solid #e5e7eb', cursor: 'pointer', padding: '6px 8px', borderRadius: 8 },
   pageBtn: { padding: '8px 16px', background: 'white', border: '1px solid #e5e7eb', borderRadius: 8, cursor: 'pointer', fontSize: 15 },
+  tabBtn: { display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', background: 'transparent', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 15, fontWeight: 600, color: '#6b7280' },
+  tabBtnActive: { background: 'white', color: '#111827', boxShadow: '0 1px 2px rgba(0,0,0,0.06)' },
 };
 
 export default SmsContacts;

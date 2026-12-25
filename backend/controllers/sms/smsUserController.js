@@ -1,9 +1,12 @@
-const { SmsUser, SmsCompany, SmsWallet, SmsImpersonationLog } = require('../../models/sms');
+const { SmsUser, SmsCompany, SmsImpersonationLog } = require('../../models/sms');
+const { CoreUser } = require('../../models/core');
 const { Op } = require('sequelize');
 const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
 const { findOrCreateCoreUserForPortal } = require('../../services/coreUserProvisioning');
+const { batchLoadIdentities, mergeForResponse, setPortalActive } = require('../../services/coreIdentity');
 const jwt = require('jsonwebtoken');
 
+const PORTAL = 'sms';
 // Roles that own their own tenant space and therefore get a dedicated Company at creation.
 const OWNS_COMPANY_ROLES = ['super_admin', 'admin', 'reseller'];
 const PHONE_REGEX = /^\d{12}$/;
@@ -18,7 +21,12 @@ exports.list = async (req, res) => {
       const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
       where.companyId = { [Op.in]: visibleCompanyIds };
     }
-    const users = await SmsUser.findAll({ where, include: [{ model: SmsCompany }] });
+    const rows = await SmsUser.findAll({ where, include: [{ model: SmsCompany }] });
+    const identities = await batchLoadIdentities(rows.map((r) => r.coreUserId), PORTAL);
+    const users = rows.map((r) => {
+      const identity = identities.get(r.coreUserId);
+      return identity ? mergeForResponse(r, identity) : r.toJSON();
+    });
     res.json({ users });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -40,7 +48,7 @@ exports.create = async (req, res) => {
       return res.status(403).json({ error: 'Resellers can only create users' });
     }
 
-    const existingPhone = await SmsUser.findOne({ where: { phone } });
+    const existingPhone = await CoreUser.findOne({ where: { phone } });
     if (existingPhone) {
       return res.status(400).json({ error: 'Phone number already in use' });
     }
@@ -49,19 +57,11 @@ exports.create = async (req, res) => {
     const targetRole = canSetRole ? (role || 'user') : 'user';
 
     const { coreUser } = await findOrCreateCoreUserForPortal({
-      name, phone, email, password, role: targetRole, portal: 'sms',
+      name, phone, email, password, role: targetRole, portal: PORTAL,
       grantedBy: req.user.coreUserId, parentId: req.user.coreUserId,
     });
 
-    const user = await SmsUser.create({
-      name,
-      phone,
-      email: email || null,
-      password,
-      role: targetRole,
-      parentId: req.user.id,
-      coreUserId: coreUser.id,
-    });
+    const user = await SmsUser.create({ coreUserId: coreUser.id });
 
     if (OWNS_COMPANY_ROLES.includes(targetRole)) {
       // Each reseller/admin gets their own isolated tenant space — never shared with siblings.
@@ -75,11 +75,10 @@ exports.create = async (req, res) => {
       await user.update({ companyId });
     }
 
-    await SmsWallet.create({ userId: user.id, balance: 0 });
-
-    res.status(201).json({ user: user.toJSON() });
+    const identities = await batchLoadIdentities([coreUser.id], PORTAL);
+    res.status(201).json({ user: mergeForResponse(user, identities.get(coreUser.id)) });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.statusCode || 500).json({ error: err.message });
   }
 };
 
@@ -95,22 +94,32 @@ exports.update = async (req, res) => {
       }
     }
 
+    const coreUser = await CoreUser.findByPk(user.coreUserId);
+    if (!coreUser) return res.status(400).json({ error: 'This user has no linked core identity' });
+
     const canSetRole = ['super_admin', 'admin'].includes(req.user.role);
     const { name, phone, email, isActive, role, password, maxUsers, entityId } = req.body;
     if (phone && !PHONE_REGEX.test(phone)) {
       return res.status(400).json({ error: 'Mobile number must be exactly 12 digits (country code + number)' });
     }
-    await user.update({
+
+    await coreUser.update({
       ...(name && { name }),
       ...(phone && { phone }),
       ...(email !== undefined && { email: email || null }),
       ...(password && { password }),
-      ...(isActive !== undefined && { isActive }),
       ...(canSetRole && role && { role }),
+    });
+    if (isActive !== undefined) {
+      await setPortalActive(user.coreUserId, PORTAL, isActive);
+    }
+    await user.update({
       ...(maxUsers !== undefined && { maxUsers }),
       ...(entityId !== undefined && { entityId }),
     });
-    res.json({ user: user.toJSON() });
+
+    const identities = await batchLoadIdentities([user.coreUserId], PORTAL);
+    res.json({ user: mergeForResponse(user, identities.get(user.coreUserId)) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -121,13 +130,18 @@ exports.impersonate = async (req, res) => {
     const target = await SmsUser.findByPk(req.params.id);
     if (!target) return res.status(404).json({ error: 'User not found' });
 
+    const identities = await batchLoadIdentities([target.coreUserId], PORTAL);
+    const identity = identities.get(target.coreUserId);
+    if (!identity) return res.status(400).json({ error: 'This user has no linked core identity' });
+    const targetRole = identity.coreUser.role;
+
     const actorRank = ROLE_RANK[req.user.role] || 0;
-    const targetRank = ROLE_RANK[target.role] || 0;
+    const targetRank = ROLE_RANK[targetRole] || 0;
 
     if (targetRank >= actorRank) {
       return res.status(403).json({ error: 'Cannot impersonate a user with equal or higher privileges' });
     }
-    if (!target.isActive) {
+    if (!identity.fields.isActive) {
       return res.status(403).json({ error: 'Target account is deactivated' });
     }
     if (req.user.role !== 'super_admin') {
@@ -147,8 +161,9 @@ exports.impersonate = async (req, res) => {
     const token = jwt.sign(
       {
         id: target.id,
-        role: target.role,
+        role: targetRole,
         companyId: target.companyId,
+        coreUserId: target.coreUserId,
         service: 'sms',
         impersonatedBy: req.user.id,
         impersonatorRole: req.user.role,
@@ -157,7 +172,7 @@ exports.impersonate = async (req, res) => {
       { expiresIn: '2h' }
     );
 
-    res.json({ token, user: target.toJSON() });
+    res.json({ token, user: mergeForResponse(target, identity) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -173,7 +188,7 @@ exports.remove = async (req, res) => {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
-    await user.update({ isActive: false });
+    await setPortalActive(user.coreUserId, PORTAL, false);
     res.json({ message: 'User deactivated' });
   } catch (err) {
     res.status(500).json({ error: err.message });

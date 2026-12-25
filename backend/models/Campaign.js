@@ -48,14 +48,28 @@ const Campaign = sequelize.define('Campaign', {
     type: DataTypes.STRING,
     allowNull: true,
   },
+  // MariaDB implements JSON as plain LONGTEXT, so mysql2 never auto-parses it on a
+  // fresh SELECT the way real MySQL's native JSON type would — only a same-request,
+  // no-reload read keeps the original JS array/object. The get()s below parse
+  // defensively so every reader (runCampaign, controllers, API responses) sees real data.
   templateParams: {
     type: DataTypes.JSON,
     allowNull: true,
+    get() {
+      const raw = this.getDataValue('templateParams');
+      if (typeof raw !== 'string') return raw;
+      try { return JSON.parse(raw); } catch { return null; }
+    },
   },
   recipients: {
     type: DataTypes.JSON,
     allowNull: false,
     defaultValue: [],
+    get() {
+      const raw = this.getDataValue('recipients');
+      if (Array.isArray(raw) || raw == null) return raw;
+      try { return JSON.parse(raw); } catch { return []; }
+    },
   },
   totalRecipients: {
     type: DataTypes.INTEGER,
