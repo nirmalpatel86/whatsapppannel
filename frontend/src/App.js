@@ -110,7 +110,7 @@ function App() {
             <Route path="groups" element={<ContactGroups />} />
             <Route path="campaigns" element={<Campaigns />} />
             <Route path="templates" element={
-              <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><Templates /></PrivateRoute>
+              <PrivateRoute roles={['super_admin', 'admin', 'reseller', 'user']}><Templates /></PrivateRoute>
             } />
             <Route path="users" element={
               <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><Users /></PrivateRoute>
@@ -133,7 +133,7 @@ function App() {
             <Route path="sms/send" element={<SmsSendSms />} />
             <Route path="sms/campaigns" element={<SmsCampaigns />} />
             <Route path="sms/templates" element={
-              <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><SmsTemplates /></PrivateRoute>
+              <PrivateRoute roles={['super_admin', 'admin', 'reseller', 'user']}><SmsTemplates /></PrivateRoute>
             } />
             <Route path="sms/sender-ids" element={
               <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><SmsSenderIds /></PrivateRoute>
@@ -163,13 +163,13 @@ function App() {
             <Route path="bulkmail/send/round-robin" element={<BmRoundRobinSend />} />
             <Route path="bulkmail/campaigns" element={<BmCampaigns />} />
             <Route path="bulkmail/templates" element={
-              <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><BmTemplates /></PrivateRoute>
+              <PrivateRoute roles={['super_admin', 'admin', 'reseller', 'user']}><BmTemplates /></PrivateRoute>
             } />
             <Route path="bulkmail/templates/new" element={
-              <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><BmTemplateForm /></PrivateRoute>
+              <PrivateRoute roles={['super_admin', 'admin', 'reseller', 'user']}><BmTemplateForm /></PrivateRoute>
             } />
             <Route path="bulkmail/templates/:id/edit" element={
-              <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><BmTemplateForm /></PrivateRoute>
+              <PrivateRoute roles={['super_admin', 'admin', 'reseller', 'user']}><BmTemplateForm /></PrivateRoute>
             } />
             <Route path="bulkmail/senders" element={
               <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><BmSenders /></PrivateRoute>

@@ -162,7 +162,7 @@ app.get('/api/stats', authenticate, async (req, res) => {
       const userAccountIds = (await WA.findAll({ where: { createdBy: userId }, attributes: ['id'], raw: true })).map(a => a.id);
       accountFilter = { createdBy: userId };
       chatFilter = { whatsappAccountId: { [require('sequelize').Op.in]: userAccountIds } };
-      contactFilter = { companyId, id: { [require('sequelize').Op.in]: require('sequelize').literal(`(SELECT DISTINCT contactId FROM Chats WHERE whatsappAccountId IN (${userAccountIds.length ? userAccountIds.join(',') : 0}))`) } };
+      contactFilter = { companyId, id: { [require('sequelize').Op.in]: require('sequelize').literal(`(SELECT DISTINCT contactId FROM chats WHERE whatsappAccountId IN (${userAccountIds.length ? userAccountIds.join(',') : 0}))`) } };
       campaignFilter = { createdBy: userId };
       messageFilter = { whatsappAccountId: { [require('sequelize').Op.in]: userAccountIds } };
     }

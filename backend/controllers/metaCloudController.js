@@ -22,7 +22,7 @@ exports.webhookInfo = (req, res) => {
   if (!process.env.META_WEBHOOK_VERIFY_TOKEN) {
     return res.status(503).json({ error: 'Webhook verify token is not configured on this server yet' });
   }
-  const host = `${req.protocol}://${req.get('host')}`;
+  const host = process.env.PUBLIC_API_URL || `${req.protocol}://${req.get('host')}`;
   res.json({
     webhookUrl: `${host}/api/whatsapp/meta/webhook`,
     verifyToken: process.env.META_WEBHOOK_VERIFY_TOKEN,

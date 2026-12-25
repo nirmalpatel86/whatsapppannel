@@ -3,6 +3,7 @@ const sessionManager = require('../whatsapp/sessionManager');
 const walletService = require('../services/walletService');
 const { Op } = require('sequelize');
 const path = require('path');
+const fs = require('fs');
 const { getVisibleCompanyIds } = require('../utils/scopeHelper');
 
 const getMediaType = (mimetype) => {
@@ -10,6 +11,15 @@ const getMediaType = (mimetype) => {
   if (mimetype.startsWith('video/')) return 'video';
   if (mimetype.startsWith('audio/')) return 'audio';
   return 'document';
+};
+
+// mediaUrl is stored as "/uploads/<filename>" — deletes the on-disk file it points to, if any.
+const deleteMediaFile = (mediaUrl) => {
+  if (!mediaUrl) return;
+  const filePath = path.join(__dirname, '..', 'uploads', path.basename(mediaUrl));
+  fs.unlink(filePath, (err) => {
+    if (err && err.code !== 'ENOENT') console.error(`Failed to delete media file ${filePath}:`, err.message);
+  });
 };
 
 exports.listChats = async (req, res) => {
@@ -230,7 +240,7 @@ exports.sendNewMessage = async (req, res) => {
 exports.deleteMessage = async (req, res) => {
   try {
     const { messageId } = req.params;
-    const message = await Message.findByPk(messageId, { include: [{ model: Chat }] });
+    const message = await Message.findByPk(messageId, { include: [{ model: Chat, include: [{ model: Contact }] }] });
     if (!message) return res.status(404).json({ error: 'Message not found' });
 
     if (req.user.role !== 'super_admin') {
@@ -240,6 +250,19 @@ exports.deleteMessage = async (req, res) => {
       }
     }
 
+    // "Delete for everyone" on WhatsApp only applies to messages we sent ourselves — ask
+    // Baileys to revoke it there too, but don't let a failure (session offline, message too
+    // old, official/Meta Cloud account) block removing it from our own inbox view.
+    let warning = null;
+    if (message.direction === 'outbound' && message.Chat?.Contact?.phone) {
+      try {
+        await sessionManager.deleteMessage(message.whatsappAccountId, message.Chat.Contact.phone, message.waMessageId);
+      } catch (err) {
+        warning = `Removed here, but could not delete on WhatsApp: ${err.message}`;
+      }
+    }
+
+    if (message.mediaUrl) deleteMediaFile(message.mediaUrl);
     await message.update({ body: '', mediaUrl: null, isDeleted: true });
 
     if (message.Chat) {
@@ -250,6 +273,49 @@ exports.deleteMessage = async (req, res) => {
       await message.Chat.update({
         lastMessage: lastMessage ? (lastMessage.isDeleted ? 'This message was deleted' : (lastMessage.body || `[${lastMessage.type}]`)) : '',
       });
+    }
+
+    res.json({ message: message.toJSON(), warning });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+exports.editMessage = async (req, res) => {
+  try {
+    const { messageId } = req.params;
+    const { body } = req.body;
+    if (!body || !body.trim()) return res.status(400).json({ error: 'New message text is required' });
+
+    const message = await Message.findByPk(messageId, { include: [{ model: Chat, include: [{ model: Contact }] }] });
+    if (!message) return res.status(404).json({ error: 'Message not found' });
+
+    if (req.user.role !== 'super_admin') {
+      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
+      if (!visibleCompanyIds.includes(message.companyId)) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
+    }
+
+    if (message.direction !== 'outbound') {
+      return res.status(400).json({ error: 'Only messages you sent can be edited' });
+    }
+    if (message.isDeleted) {
+      return res.status(400).json({ error: 'This message was deleted' });
+    }
+    if (message.type !== 'text') {
+      return res.status(400).json({ error: 'Only text messages can be edited' });
+    }
+    if (!message.Chat?.Contact?.phone) {
+      return res.status(400).json({ error: 'Could not resolve this chat\'s contact' });
+    }
+
+    await sessionManager.editMessage(message.whatsappAccountId, message.Chat.Contact.phone, message.waMessageId, body);
+    await message.update({ body, isEdited: true });
+
+    const latest = await Message.findOne({ where: { chatId: message.chatId }, order: [['timestamp', 'DESC']] });
+    if (latest && latest.id === message.id) {
+      await message.Chat.update({ lastMessage: body });
     }
 
     res.json({ message: message.toJSON() });
@@ -270,6 +336,13 @@ exports.clearChat = async (req, res) => {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
+
+    const mediaMessages = await Message.findAll({
+      where: { chatId, mediaUrl: { [Op.ne]: null } },
+      attributes: ['mediaUrl'],
+      raw: true,
+    });
+    mediaMessages.forEach((m) => deleteMediaFile(m.mediaUrl));
 
     await Message.destroy({ where: { chatId } });
     await chat.update({ lastMessage: '', unreadCount: 0 });

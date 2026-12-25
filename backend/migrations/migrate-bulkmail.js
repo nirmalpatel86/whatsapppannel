@@ -1,30 +1,41 @@
 /**
- * One-time data migration: old CodeIgniter BulkMail project ("bulkmail_new" DB) -> new bulkmail_panel DB.
+ * One-time data migration: old CodeIgniter BulkMail project ("bulkmail_new" DB) -> new
+ * unified panel (bulkmail_panel DB + shared core_panel DB).
  *
  * WHY THIS SCRIPT LOOKS THE WAY IT DOES:
- * - `sm_register.user_pass` is not recoverable (hashed), so every migrated account gets a fresh
- *   random temp password. Written to migrations/output/bulkmail-temp-passwords.csv — share with
- *   each user and have them change password after first login.
+ * - Identity (name/phone/email/password/role/hierarchy) now lives only in the shared
+ *   core_panel CoreUser table, not on BmUser — see backend/services/coreIdentity.js and
+ *   backend/services/coreUserProvisioning.js. Every migrated tenant gets a CoreUser +
+ *   a PortalAccess row for 'bulkmail', plus its BmUser/BmCompany profile row.
+ * - `sm_register.user_pass` is not recoverable (hashed), so every migrated account gets a
+ *   fresh random temp password. Written to migrations/output/bulkmail-temp-passwords.csv —
+ *   share with each user and have them change password after first login. Because identity
+ *   is shared across portals, this is the person's login for every portal they have access
+ *   to, not just BulkMail.
  * - The old schema has NO role/level column for tenants — only `parent_id`. So: a `sm_register`
  *   row with no resolvable parent becomes a 'reseller' (top-level tenant, gets its own company);
  *   a row whose parent_id matches another migrated row becomes a 'user' under that reseller's
  *   company. `tbl_user` (the CI app's own internal staff/admin accounts) is intentionally NOT
  *   migrated as tenants — it's a different concept (backend staff, not a wallet-owning tenant).
  *   Promote any migrated account to super_admin manually afterwards if needed.
+ * - Wallet balance now lives in the shared core_panel Wallet (one balance per person across
+ *   all portals, not per-portal). If the person's CoreUser already existed (e.g. migrated by
+ *   the SMS migration first, or already signed up on another portal) their wallet is left
+ *   untouched — the old BulkMail balance is reported but not added, to avoid double-crediting.
  * - `tbl_smtp` has no owning company in the old schema (it was global). All migrated SMTP
  *   servers are attached to the first migrated company — reassign manually if your old setup
  *   actually had per-reseller SMTP servers.
  * - Campaign history, `sm_balance` ledger entries, coupons, and the email queue are NOT migrated
  *   — they're historical/operational data, not needed for the app to function going forward.
  *
- * SAFE TO RE-RUN: every insert is guarded by an existence check.
+ * SAFE TO RE-RUN: every insert is guarded by an existence check (keyed off phone number).
  *
  * USAGE:
- *   1. Restore your real old data into a MySQL database (locally or point at the live server).
- *   2. In backend/.env, set OLD_BULKMAIL_DB_* (see .env.example) to point at that database.
- *   3. Preview first:   DRY_RUN=true node migrations/migrate-bulkmail.js
- *   4. Then run for real: node migrations/migrate-bulkmail.js
- *   5. Check migrations/output/bulkmail-temp-passwords.csv and migrations/output/bulkmail-migration-report.json
+ *   1. Point OLD_BULKMAIL_DB_* (see .env.example) at a database that has the real old data —
+ *      either a restored dump, or the live old database directly.
+ *   2. Preview first:   DRY_RUN=true node migrations/migrate-bulkmail.js
+ *   3. Then run for real: node migrations/migrate-bulkmail.js
+ *   4. Check migrations/output/bulkmail-temp-passwords.csv and migrations/output/bulkmail-migration-report.json
  */
 
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
@@ -33,14 +44,17 @@ const path = require('path');
 const crypto = require('crypto');
 const mysql = require('mysql2/promise');
 
+const { CoreUser, Wallet } = require('../models/core');
+const { findOrCreateCoreUserForPortal } = require('../services/coreUserProvisioning');
 const {
-  bulkmailSequelize, BmUser, BmCompany, BmWallet,
+  BmUser, BmCompany,
   BmSmtp, BmSender, BmSenderGroup, BmTemplate,
   BmContact, BmPlan,
 } = require('../models/bulkmail');
 
 const DRY_RUN = String(process.env.DRY_RUN).toLowerCase() === 'true';
 const OUTPUT_DIR = path.join(__dirname, 'output');
+const PORTAL = 'bulkmail';
 
 function genTempPassword() {
   return crypto.randomBytes(9).toString('base64').replace(/[^a-zA-Z0-9]/g, '').slice(0, 10);
@@ -55,6 +69,59 @@ function splitEmails(raw) {
   return String(raw || '').split(/[\n,;]+/).map(e => e.trim()).filter(e => e.includes('@'));
 }
 
+// Creates (or reuses) the CoreUser + PortalAccess + BmUser + BmCompany + Wallet for one
+// migrated tenant. Returns { coreUserId, newUserId, newCompanyId } or null if skipped.
+async function migrateTenant({ name, phone, email, role, parentCoreUserId, businessFields, balance, report, tempPasswords }) {
+  if (DRY_RUN) {
+    report.usersCreated++;
+    if (!businessFields.companyId) report.companiesCreated++;
+    return { coreUserId: -1, newUserId: -1, newCompanyId: -1 };
+  }
+
+  const existingCore = await CoreUser.findOne({ where: { phone } });
+  if (existingCore) {
+    const existingBmUser = await BmUser.findOne({ where: { coreUserId: existingCore.id } });
+    if (existingBmUser) {
+      report.usersSkipped.push({ phone, reason: 'already has a BulkMail profile' });
+      return { coreUserId: existingCore.id, newUserId: existingBmUser.id, newCompanyId: existingBmUser.companyId };
+    }
+  }
+
+  const tempPassword = genTempPassword();
+  // Creates the CoreUser only if the phone is new; otherwise reuses the existing shared
+  // identity and just grants it BulkMail access on top.
+  const { coreUser, created } = await findOrCreateCoreUserForPortal({
+    name, phone, email: email || null, password: tempPassword, role,
+    portal: PORTAL, parentId: parentCoreUserId || null,
+  });
+  if (created) {
+    tempPasswords.push({ phone, name, role, tempPassword });
+  } else {
+    report.usersSkipped.push({ phone, reason: 'reusing existing shared identity (from another portal), adding BulkMail access' });
+  }
+
+  const bmUser = await BmUser.create({ coreUserId: coreUser.id, ...businessFields });
+  // Top-level (reseller) tenants get their own new company; children already carry
+  // `companyId: parent.newCompanyId` in businessFields and must NOT get a fresh one.
+  let companyId = businessFields.companyId;
+  if (!companyId) {
+    const company = await BmCompany.create({ name: businessFields.businessName || `${name}'s Company`, ownerId: bmUser.id });
+    companyId = company.id;
+    await bmUser.update({ companyId });
+    report.companiesCreated++;
+  }
+
+  const [wallet, walletCreated] = await Wallet.findOrCreate({ where: { userId: coreUser.id }, defaults: { balance } });
+  if (!walletCreated && balance) {
+    report.walletsNotMigrated = report.walletsNotMigrated || [];
+    report.walletsNotMigrated.push({ phone, oldBalance: balance, currentBalance: wallet.balance });
+  }
+
+  report.usersCreated++;
+  if (walletCreated) report.walletsCreated = (report.walletsCreated || 0) + 1;
+  return { coreUserId: coreUser.id, newUserId: bmUser.id, newCompanyId: companyId };
+}
+
 async function main() {
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
@@ -66,6 +133,7 @@ async function main() {
     database: process.env.OLD_BULKMAIL_DB_NAME || 'bulkmail_new',
   });
 
+  const { bulkmailSequelize } = require('../models/bulkmail');
   await bulkmailSequelize.authenticate();
   console.log(`Connected. DRY_RUN=${DRY_RUN}`);
 
@@ -82,51 +150,30 @@ async function main() {
   const topLevel = registerRows.filter(r => !r.parent_id || !regIdSet.has(String(r.parent_id)) || String(r.parent_id) === String(r.id));
   const children = registerRows.filter(r => r.parent_id && regIdSet.has(String(r.parent_id)) && String(r.parent_id) !== String(r.id));
 
-  // oldId (string) -> { newUserId, newCompanyId }
+  // oldId (string) -> { coreUserId, newUserId, newCompanyId }
   const idMap = new Map();
 
   for (const row of topLevel) {
     const phone = cleanPhone(row.phone) || cleanPhone(row.business_email) /* last-ditch fallback, usually fails */;
     if (!phone) { report.usersSkipped.push({ oldId: row.id, reason: 'no usable phone number' }); continue; }
 
-    const existing = await BmUser.findOne({ where: { phone } });
-    if (existing) {
-      idMap.set(String(row.id), { newUserId: existing.id, newCompanyId: existing.companyId });
-      report.usersSkipped.push({ oldId: row.id, reason: 'phone already exists', phone });
-      continue;
-    }
-
     const name = row.name || row.business_name || `User ${row.id}`;
-    const tempPassword = genTempPassword();
+    if (DRY_RUN) { console.log(`[DRY RUN] would create top-level reseller: ${name} (${phone})`); }
 
-    if (DRY_RUN) {
-      console.log(`[DRY RUN] would create top-level reseller: ${name} (${phone})`);
-      idMap.set(String(row.id), { newUserId: -1, newCompanyId: -1 });
-      report.usersCreated++;
-      continue;
-    }
-
-    const newUser = await BmUser.create({
-      name, phone, email: row.email || row.business_email || null,
-      password: tempPassword, role: 'reseller',
-      businessName: row.business_name || null,
-      businessEmail: row.business_email || null,
-      brand: row.brand || null,
-      logo: row.logo || null,
-      billingAddress: row.billing_address || null,
-      perHrLimit: parseInt(row.per_hr_limit) || 100,
+    const result = await migrateTenant({
+      name, phone, email: row.email || row.business_email || null, role: 'reseller', parentCoreUserId: null,
+      businessFields: {
+        businessName: row.business_name || null,
+        businessEmail: row.business_email || null,
+        brand: row.brand || null,
+        logo: row.logo || null,
+        billingAddress: row.billing_address || null,
+        perHrLimit: parseInt(row.per_hr_limit) || 100,
+      },
+      balance: parseFloat(row.availble_blnce) || 0,
+      report, tempPasswords,
     });
-    const company = await BmCompany.create({
-      name: row.business_name || `${name}'s Company`,
-      ownerId: newUser.id,
-    });
-    await newUser.update({ companyId: company.id });
-    await BmWallet.create({ userId: newUser.id, balance: parseFloat(row.availble_blnce) || 0 });
-
-    idMap.set(String(row.id), { newUserId: newUser.id, newCompanyId: company.id });
-    tempPasswords.push({ phone, name, role: 'reseller', tempPassword });
-    report.usersCreated++;
-    report.companiesCreated++;
+    if (result) idMap.set(String(row.id), result);
   }
 
   for (const row of children) {
@@ -136,36 +183,20 @@ async function main() {
     const phone = cleanPhone(row.phone);
     if (!phone) { report.usersSkipped.push({ oldId: row.id, reason: 'no usable phone number' }); continue; }
 
-    const existing = await BmUser.findOne({ where: { phone } });
-    if (existing) {
-      idMap.set(String(row.id), { newUserId: existing.id, newCompanyId: existing.companyId });
-      report.usersSkipped.push({ oldId: row.id, reason: 'phone already exists', phone });
-      continue;
-    }
-
     const name = row.name || row.business_name || `User ${row.id}`;
-    const tempPassword = genTempPassword();
+    if (DRY_RUN) { console.log(`[DRY RUN] would create child user: ${name} (${phone}) under company ${parent.newCompanyId}`); }
 
-    if (DRY_RUN) {
-      console.log(`[DRY RUN] would create child user: ${name} (${phone}) under company ${parent.newCompanyId}`);
-      idMap.set(String(row.id), { newUserId: -1, newCompanyId: parent.newCompanyId });
-      report.usersCreated++;
-      continue;
-    }
-
-    const newUser = await BmUser.create({
-      name, phone, email: row.email || row.business_email || null,
-      password: tempPassword, role: 'user',
-      companyId: parent.newCompanyId,
-      parentId: parent.newUserId,
-      businessName: row.business_name || null,
-      perHrLimit: parseInt(row.per_hr_limit) || 100,
+    const result = await migrateTenant({
+      name, phone, email: row.email || row.business_email || null, role: 'user', parentCoreUserId: parent.coreUserId,
+      businessFields: {
+        companyId: parent.newCompanyId,
+        businessName: row.business_name || null,
+        perHrLimit: parseInt(row.per_hr_limit) || 100,
+      },
+      balance: parseFloat(row.availble_blnce) || 0,
+      report, tempPasswords,
     });
-    await BmWallet.create({ userId: newUser.id, balance: parseFloat(row.availble_blnce) || 0 });
-
-    idMap.set(String(row.id), { newUserId: newUser.id, newCompanyId: parent.newCompanyId });
-    tempPasswords.push({ phone, name, role: 'user', tempPassword });
-    report.usersCreated++;
+    if (result) idMap.set(String(row.id), { ...result, newCompanyId: result.newCompanyId || parent.newCompanyId });
   }
 
   const firstMigrated = [...idMap.values()][0];
@@ -314,7 +345,7 @@ async function main() {
   console.log(report);
   console.log(`\nTemp passwords written to: ${path.join(OUTPUT_DIR, 'bulkmail-temp-passwords.csv')}`);
   console.log(`Full report written to: ${path.join(OUTPUT_DIR, 'bulkmail-migration-report.json')}`);
-  if (DRY_RUN) console.log('\nThis was a DRY RUN — nothing was written to bulkmail_panel. Re-run without DRY_RUN=true to apply.');
+  if (DRY_RUN) console.log('\nThis was a DRY RUN — nothing was written. Re-run without DRY_RUN=true to apply.');
 
   process.exit(0);
 }

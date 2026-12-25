@@ -252,6 +252,38 @@ const sendMessage = async (accountId, phone, content) => {
   return sendViaBaileys(accountId, phone, content);
 };
 
+const toJid = (phone) => (phone.includes('@') ? phone : `${phone}@s.whatsapp.net`);
+
+// "Delete for everyone" / message edit are Baileys-protocol features — the Meta Cloud (official)
+// API has no equivalent endpoint for a message the business already sent.
+const deleteMessage = async (accountId, phone, waMessageId) => {
+  const account = await WhatsappAccount.findByPk(accountId);
+  if (!account) throw new Error('WhatsApp account not found');
+  if (account.provider === 'meta_cloud') {
+    throw new Error('Deleting messages is not supported for official WhatsApp (Meta Cloud) accounts');
+  }
+  if (!waMessageId) throw new Error('This message has no WhatsApp message id to delete');
+
+  const sock = sessions.get(accountId);
+  if (!sock) throw new Error('Session not connected');
+  const jid = toJid(phone);
+  return sock.sendMessage(jid, { delete: { remoteJid: jid, fromMe: true, id: waMessageId } });
+};
+
+const editMessage = async (accountId, phone, waMessageId, newText) => {
+  const account = await WhatsappAccount.findByPk(accountId);
+  if (!account) throw new Error('WhatsApp account not found');
+  if (account.provider === 'meta_cloud') {
+    throw new Error('Editing messages is not supported for official WhatsApp (Meta Cloud) accounts');
+  }
+  if (!waMessageId) throw new Error('This message has no WhatsApp message id to edit');
+
+  const sock = sessions.get(accountId);
+  if (!sock) throw new Error('Session not connected');
+  const jid = toJid(phone);
+  return sock.sendMessage(jid, { text: newText, edit: { remoteJid: jid, fromMe: true, id: waMessageId } });
+};
+
 const getSession = (accountId) => sessions.get(accountId);
 
 // Async: Baileys connectivity is an in-memory socket; a Meta Cloud number has no persistent
@@ -288,6 +320,8 @@ module.exports = {
   setIO,
   createSession,
   sendMessage,
+  deleteMessage,
+  editMessage,
   getSession,
   isConnected,
   disconnectSession,

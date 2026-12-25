@@ -42,40 +42,100 @@ function createWalletService({ LocalUserModel, portal, getDefaultCost }) {
     return fallbackCost != null ? fallbackCost : getDefaultCost(category);
   };
 
+  // Only super_admin injects fresh funds into the system (manual top-up, representing
+  // money received outside the app). Every admin/reseller recharge instead transfers
+  // out of the performer's own wallet, so money can't be created out of thin air at
+  // any level below super_admin.
   const recharge = async ({ targetUserId, amount, performedById, reference }) => {
+    const parsedAmount = parseFloat(amount);
     const coreUserId = await resolveCoreUserId(LocalUserModel, targetUserId);
     const performedBy = performedById ? await resolveCoreUserId(LocalUserModel, performedById) : null;
 
     const t = await coreSequelize.transaction();
     try {
+      let performerWallet = null;
+      let performerCoreUser = null;
+      if (performedBy && performedBy !== coreUserId) {
+        performerCoreUser = await CoreUser.findByPk(performedBy, { transaction: t });
+      }
+      const transferFromPerformer = !!(performerCoreUser && performerCoreUser.role !== 'super_admin');
+
+      if (transferFromPerformer) {
+        performerWallet = await Wallet.findOne({
+          where: { userId: performedBy },
+          lock: t.LOCK.UPDATE,
+          transaction: t,
+        });
+        if (!performerWallet) {
+          await t.rollback();
+          throw new Error('Your own wallet was not found. Contact an admin.');
+        }
+        if (performerWallet.balance < parsedAmount) {
+          await t.rollback();
+          throw new Error(`Insufficient balance in your own wallet. Need ${parsedAmount.toFixed(4)}, have ${performerWallet.balance.toFixed(4)}`);
+        }
+      }
+
       let [wallet] = await Wallet.findOrCreate({
         where: { userId: coreUserId },
         defaults: { balance: 0 },
         transaction: t,
       });
 
-      const newBalance = wallet.balance + parseFloat(amount);
+      const newBalance = wallet.balance + parsedAmount;
       await wallet.update({
         balance: newBalance,
-        totalRecharged: wallet.totalRecharged + parseFloat(amount),
+        totalRecharged: wallet.totalRecharged + parsedAmount,
       }, { transaction: t });
+
+      const targetCoreUser = transferFromPerformer
+        ? await CoreUser.findByPk(coreUserId, { transaction: t, attributes: ['name', 'phone'] })
+        : null;
 
       const transaction = await Transaction.create({
         walletId: wallet.id,
         userId: coreUserId,
         portal,
         type: 'recharge',
-        amount: parseFloat(amount),
+        amount: parsedAmount,
         balanceAfter: newBalance,
-        description: `Recharge of ${amount}`,
+        description: transferFromPerformer
+          ? `Recharge of ${amount} (sent from ${performerCoreUser.name}'s wallet)`
+          : `Recharge of ${amount}`,
         performedBy,
         reference: reference || null,
       }, { transaction: t });
 
+      let performerTransaction = null;
+      if (transferFromPerformer) {
+        const performerNewBalance = performerWallet.balance - parsedAmount;
+        await performerWallet.update({
+          balance: performerNewBalance,
+          totalSpent: performerWallet.totalSpent + parsedAmount,
+        }, { transaction: t });
+
+        performerTransaction = await Transaction.create({
+          walletId: performerWallet.id,
+          userId: performedBy,
+          portal,
+          type: 'deduction',
+          amount: parsedAmount,
+          balanceAfter: performerNewBalance,
+          description: `Recharge sent to ${targetCoreUser ? targetCoreUser.name : 'user'}`,
+          performedBy,
+          reference: reference || null,
+        }, { transaction: t });
+      }
+
       await t.commit();
-      return { wallet: await wallet.reload(), transaction };
+      return {
+        wallet: await wallet.reload(),
+        transaction,
+        performerWallet: performerWallet ? await performerWallet.reload() : null,
+        performerTransaction,
+      };
     } catch (err) {
-      await t.rollback();
+      if (!t.finished) await t.rollback();
       throw err;
     }
   };
