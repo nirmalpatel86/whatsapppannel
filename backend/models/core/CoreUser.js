@@ -53,7 +53,7 @@ const CoreUser = coreSequelize.define('CoreUser', {
   },
 }, {
   timestamps: true,
-  tableName: 'Users',
+  tableName: 'users',
   hooks: {
     beforeCreate: async (user) => {
       if (user.password) {
