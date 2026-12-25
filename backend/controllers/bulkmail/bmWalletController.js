@@ -61,16 +61,17 @@ exports.recharge = async (req, res) => {
       }
     }
 
-    const { wallet, transaction } = await bmWalletService.recharge({
+    const { wallet, transaction, performerWallet } = await bmWalletService.recharge({
       targetUserId: userId,
       amount,
       performedById: req.user.id,
       reference,
     });
 
-    res.json({ wallet, transaction, message: `Recharged ${amount} successfully` });
+    res.json({ wallet, transaction, performerWallet, message: `Recharged ${amount} successfully` });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    const status = /insufficient balance/i.test(err.message) ? 402 : 500;
+    res.status(status).json({ error: err.message });
   }
 };
 
