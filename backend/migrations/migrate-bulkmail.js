@@ -28,7 +28,9 @@
  * - Campaign history, `sm_balance` ledger entries, coupons, and the email queue are NOT migrated
  *   — they're historical/operational data, not needed for the app to function going forward.
  *
- * SAFE TO RE-RUN: every insert is guarded by an existence check (keyed off phone number).
+ * SAFE TO RE-RUN: every insert is guarded by an existence check, so retrying after a
+ * partial failure (e.g. a data conflict in a later row) will not duplicate anything
+ * already created by an earlier attempt.
  *
  * USAGE:
  *   1. Point OLD_BULKMAIL_DB_* (see .env.example) at a database that has the real old data —
@@ -71,6 +73,16 @@ function splitEmails(raw) {
 
 // Creates (or reuses) the CoreUser + PortalAccess + BmUser + BmCompany + Wallet for one
 // migrated tenant. Returns { coreUserId, newUserId, newCompanyId } or null if skipped.
+//
+// Two data-quality issues the old schema allowed but the new shared-identity schema
+// doesn't:
+// - Same phone on two different old "accounts" (no unique constraint in sm_register).
+//   Login identity is now one CoreUser per phone, so the second account is merged into
+//   the first's company instead of failing — its contacts/templates/senders still get
+//   attached (via idMap), just under the first account's company rather than a new one.
+// - Same email on two different phones. CoreUser.email is unique platform-wide, so the
+//   second account can't keep that email — it's dropped (account still migrates, just
+//   without an email on file) instead of crashing the whole run.
 async function migrateTenant({ name, phone, email, role, parentCoreUserId, businessFields, balance, report, tempPasswords }) {
   if (DRY_RUN) {
     report.usersCreated++;
@@ -87,11 +99,21 @@ async function migrateTenant({ name, phone, email, role, parentCoreUserId, busin
     }
   }
 
+  let effectiveEmail = email || null;
+  if (effectiveEmail) {
+    const emailOwner = await CoreUser.findOne({ where: { email: effectiveEmail } });
+    if (emailOwner && emailOwner.phone !== phone) {
+      report.emailConflicts = report.emailConflicts || [];
+      report.emailConflicts.push({ phone, email: effectiveEmail, emailKeptByPhone: emailOwner.phone });
+      effectiveEmail = null;
+    }
+  }
+
   const tempPassword = genTempPassword();
   // Creates the CoreUser only if the phone is new; otherwise reuses the existing shared
   // identity and just grants it BulkMail access on top.
   const { coreUser, created } = await findOrCreateCoreUserForPortal({
-    name, phone, email: email || null, password: tempPassword, role,
+    name, phone, email: effectiveEmail, password: tempPassword, role,
     portal: PORTAL, parentId: parentCoreUserId || null,
   });
   if (created) {
@@ -210,6 +232,14 @@ async function main() {
       if (DRY_RUN) { report.smtpCreated++; continue; }
       const secure = SECURE_VALUES.has(String(row.smtp_secure || '').toLowerCase())
         ? String(row.smtp_secure).toLowerCase() : 'tls';
+      const existing = await BmSmtp.findOne({
+        where: { companyId: firstMigrated.newCompanyId, host: row.smtp_host, port: parseInt(row.smtp_port) || 587, username: row.smtp_user },
+      });
+      if (existing) {
+        oldSmtpIdToNew.set(String(row.id), existing.id);
+        report.smtpSkipped = (report.smtpSkipped || 0) + 1;
+        continue;
+      }
       const smtp = await BmSmtp.create({
         companyId: firstMigrated.newCompanyId,
         name: `${row.smtp_host || 'SMTP'} (migrated)`,
@@ -231,7 +261,14 @@ async function main() {
     const owner = idMap.get(String(row.user_id)) || firstMigrated;
     if (!owner) continue;
     if (DRY_RUN) { report.senderGroupsCreated++; continue; }
-    const group = await BmSenderGroup.create({ companyId: owner.newCompanyId, name: row.group_name || `Group ${row.id}` });
+    const groupName = row.group_name || `Group ${row.id}`;
+    const existing = await BmSenderGroup.findOne({ where: { companyId: owner.newCompanyId, name: groupName } });
+    if (existing) {
+      oldSenderGroupIdToNew.set(String(row.id), existing.id);
+      report.senderGroupsSkipped = (report.senderGroupsSkipped || 0) + 1;
+      continue;
+    }
+    const group = await BmSenderGroup.create({ companyId: owner.newCompanyId, name: groupName });
     oldSenderGroupIdToNew.set(String(row.id), group.id);
     report.senderGroupsCreated++;
   }
@@ -242,6 +279,8 @@ async function main() {
     const owner = idMap.get(String(row.user_id)) || firstMigrated;
     if (!owner || !row.email) continue;
     if (DRY_RUN) { report.sendersCreated++; continue; }
+    const existing = await BmSender.findOne({ where: { companyId: owner.newCompanyId, email: row.email } });
+    if (existing) { report.sendersSkipped = (report.sendersSkipped || 0) + 1; continue; }
     await BmSender.create({
       companyId: owner.newCompanyId,
       name: row.name || row.email,
@@ -260,10 +299,13 @@ async function main() {
     const owner = idMap.get(String(row.user_id)) || firstMigrated;
     if (!owner || !row.template) continue;
     if (DRY_RUN) { report.templatesCreated++; continue; }
+    const templateName = row.name || `Template ${row.id}`;
+    const existing = await BmTemplate.findOne({ where: { companyId: owner.newCompanyId, name: templateName } });
+    if (existing) { report.templatesSkipped = (report.templatesSkipped || 0) + 1; continue; }
     await BmTemplate.create({
       companyId: owner.newCompanyId,
       createdBy: owner.newUserId,
-      name: row.name || `Template ${row.id}`,
+      name: templateName,
       subject: row.name || null,
       body: row.template,
       status: String(row.status) === '1' ? 'active' : 'draft',
