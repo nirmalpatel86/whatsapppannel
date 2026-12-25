@@ -23,7 +23,7 @@ const { BmUser } = require('../models/bulkmail');
 const { CoreUser, PortalAccess, Wallet, Transaction } = require('../models/core');
 
 const PORTALS = [
-  { key: 'whatsapp', LocalUserModel: User, LocalWalletTableName: 'Wallets', LocalTransactionTableName: 'Transactions' },
+  { key: 'whatsapp', LocalUserModel: User, LocalWalletTableName: 'wallets', LocalTransactionTableName: 'transactions' },
   { key: 'sms', LocalUserModel: SmsUser, LocalWalletTableName: 'sms_wallets', LocalTransactionTableName: 'sms_transactions' },
   { key: 'bulkmail', LocalUserModel: BmUser, LocalWalletTableName: 'bm_wallets', LocalTransactionTableName: 'bm_transactions' },
 ];
