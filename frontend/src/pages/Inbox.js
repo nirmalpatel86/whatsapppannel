@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import api from '../services/api';
 import { getSocket } from '../services/socket';
 import alert from '../utils/alert';
-import { FiSend, FiSearch, FiPaperclip, FiMessageSquare, FiPhone, FiArrowDown, FiPlus, FiX, FiCheck, FiFileText, FiFile, FiTrash2, FiMoreVertical, FiSmile } from 'react-icons/fi';
+import { FiSend, FiSearch, FiPaperclip, FiMessageSquare, FiPhone, FiArrowDown, FiPlus, FiX, FiCheck, FiFileText, FiFile, FiTrash2, FiMoreVertical, FiSmile, FiEdit2 } from 'react-icons/fi';
 
 const API_BASE = process.env.REACT_APP_API_URL || 'http://localhost:4001';
 
@@ -65,6 +65,7 @@ const Inbox = () => {
   const [templates, setTemplates] = useState([]);
   const [pendingFile, setPendingFile] = useState(null);
   const [hoveredMsg, setHoveredMsg] = useState(null);
+  const [editingMsg, setEditingMsg] = useState(null); // { id, body }
   const [showChatMenu, setShowChatMenu] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const messagesEndRef = useRef(null);
@@ -229,12 +230,31 @@ const Inbox = () => {
   };
 
   const deleteMessage = async (messageId) => {
-    if (!window.confirm('Delete this message?')) return;
+    if (!window.confirm('Delete this message for everyone?')) return;
     try {
-      await api.delete(`/chats/messages/${messageId}`);
+      const res = await api.delete(`/chats/messages/${messageId}`);
       setMessages(prev => prev.map(m => m.id === messageId ? { ...m, body: '', mediaUrl: null, isDeleted: true } : m));
+      if (res.data.warning) alert.error(res.data.warning);
     } catch (err) {
-      alert.error('Failed to delete message');
+      alert.error(err.response?.data?.error || 'Failed to delete message');
+    }
+  };
+
+  const startEditMessage = (msg) => {
+    setEditingMsg({ id: msg.id, body: msg.body || '' });
+    setHoveredMsg(null);
+  };
+
+  const cancelEditMessage = () => setEditingMsg(null);
+
+  const saveEditMessage = async () => {
+    if (!editingMsg || !editingMsg.body.trim()) return;
+    try {
+      const res = await api.put(`/chats/messages/${editingMsg.id}`, { body: editingMsg.body.trim() });
+      setMessages(prev => prev.map(m => m.id === editingMsg.id ? res.data.message : m));
+      setEditingMsg(null);
+    } catch (err) {
+      alert.error(err.response?.data?.error || 'Failed to edit message');
     }
   };
 
@@ -580,6 +600,23 @@ const Inbox = () => {
                     <div style={{ ...styles.messageBubble, background: isOutbound ? WA_OUTBOUND : 'white', borderBottomRightRadius: isOutbound ? 2 : 7, borderBottomLeftRadius: isOutbound ? 7 : 2 }}>
                       {msg.isDeleted ? (
                         <div style={{ fontSize: 14, color: '#9ca3af', fontStyle: 'italic' }}>This message was deleted</div>
+                      ) : editingMsg?.id === msg.id ? (
+                        <div>
+                          <textarea
+                            autoFocus
+                            value={editingMsg.body}
+                            onChange={(e) => setEditingMsg({ ...editingMsg, body: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveEditMessage(); }
+                              if (e.key === 'Escape') cancelEditMessage();
+                            }}
+                            style={styles.editTextarea}
+                          />
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 4 }}>
+                            <button onClick={cancelEditMessage} style={styles.editCancelBtn}>Cancel</button>
+                            <button onClick={saveEditMessage} style={styles.editSaveBtn}>Save</button>
+                          </div>
+                        </div>
                       ) : (
                         <>
                           {msg.mediaUrl && <MediaPreview msg={msg} />}
@@ -589,14 +626,22 @@ const Inbox = () => {
                         </>
                       )}
                       <div style={styles.msgMeta}>
+                        {msg.isEdited && !msg.isDeleted && <span style={{ fontStyle: 'italic', marginRight: 4 }}>edited</span>}
                         {formatTime(msg.timestamp)}
                         {isOutbound && <StatusTicks status={msg.status} />}
                       </div>
                     </div>
-                    {isOutbound && !msg.isDeleted && hoveredMsg === msg.id && (
-                      <button onClick={() => deleteMessage(msg.id)} style={styles.msgDeleteBtn} title="Delete message">
-                        <FiTrash2 size={13} />
-                      </button>
+                    {isOutbound && !msg.isDeleted && !editingMsg && hoveredMsg === msg.id && (
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        {msg.type === 'text' && (
+                          <button onClick={() => startEditMessage(msg)} style={styles.msgDeleteBtn} title="Edit message">
+                            <FiEdit2 size={13} />
+                          </button>
+                        )}
+                        <button onClick={() => deleteMessage(msg.id)} style={styles.msgDeleteBtn} title="Delete message">
+                          <FiTrash2 size={13} />
+                        </button>
+                      </div>
                     )}
                   </div>
                 );
@@ -718,6 +763,9 @@ const styles = {
   miniAvatar: { width: 28, height: 28, borderRadius: '50%', background: '#374151', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, fontSize: 13, flexShrink: 0 },
   sendNewBtn: { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '12px 24px', background: WA_GREEN, color: 'white', border: 'none', borderRadius: 10, fontWeight: 600, cursor: 'pointer', fontSize: 15, width: '100%', boxShadow: '0 2px 8px rgba(0,168,132,0.25)' },
   msgDeleteBtn: { background: 'white', border: '1px solid #e5e7eb', borderRadius: '50%', width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#ef4444', flexShrink: 0 },
+  editTextarea: { width: '100%', minWidth: 200, fontSize: 15, lineHeight: 1.5, color: '#111827', border: '1px solid #d1d7db', borderRadius: 6, padding: 6, resize: 'vertical', fontFamily: 'inherit', boxSizing: 'border-box' },
+  editCancelBtn: { padding: '4px 10px', background: '#f3f4f6', border: '1px solid #e5e7eb', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: '#374151' },
+  editSaveBtn: { padding: '4px 10px', background: WA_GREEN, border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'white' },
   chatMenu: { position: 'absolute', top: '100%', right: 0, marginTop: 4, background: 'white', border: '1px solid #e5e7eb', borderRadius: 10, boxShadow: '0 4px 16px rgba(0,0,0,0.1)', zIndex: 20, minWidth: 150, overflow: 'hidden' },
   chatMenuItem: { display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '10px 14px', background: 'white', border: 'none', cursor: 'pointer', fontSize: 14, color: '#ef4444', textAlign: 'left' },
 };

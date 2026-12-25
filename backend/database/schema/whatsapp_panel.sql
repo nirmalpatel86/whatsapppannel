@@ -1,5 +1,5 @@
 -- Schema for leadofy_whatsapp -- generated from Sequelize models by scripts/generateSchemaSql.js
--- Generated 2026-12-25T11:09:01.986Z
+-- Generated 2026-12-25T12:24:48.657Z
 -- Apply with: mysql -u USER -p leadofy_whatsapp < database/schema/whatsapp_panel.sql
 -- Re-run the generator (not sequelize.sync({ alter: true })) whenever models change.
 
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS `chats` (`id` INTEGER auto_increment , `companyId` IN
 
 ALTER TABLE `chats` ADD UNIQUE INDEX `chats_contact_id_whatsapp_account_id` (`contactId`, `whatsappAccountId`);
 
-CREATE TABLE IF NOT EXISTS `messages` (`id` INTEGER auto_increment , `chatId` INTEGER NOT NULL, `whatsappAccountId` INTEGER NOT NULL, `contactId` INTEGER NOT NULL, `companyId` INTEGER NOT NULL, `waMessageId` VARCHAR(255), `direction` ENUM('inbound', 'outbound') NOT NULL, `type` ENUM('text', 'image', 'video', 'audio', 'document', 'sticker', 'location', 'template') DEFAULT 'text', `body` TEXT, `mediaUrl` TEXT, `mediaType` VARCHAR(255), `status` ENUM('pending', 'sent', 'delivered', 'read', 'failed') DEFAULT 'pending', `sentBy` INTEGER, `timestamp` DATETIME, `isDeleted` TINYINT(1) DEFAULT false, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS `messages` (`id` INTEGER auto_increment , `chatId` INTEGER NOT NULL, `whatsappAccountId` INTEGER NOT NULL, `contactId` INTEGER NOT NULL, `companyId` INTEGER NOT NULL, `waMessageId` VARCHAR(255), `direction` ENUM('inbound', 'outbound') NOT NULL, `type` ENUM('text', 'image', 'video', 'audio', 'document', 'sticker', 'location', 'template') DEFAULT 'text', `body` TEXT, `mediaUrl` TEXT, `mediaType` VARCHAR(255), `status` ENUM('pending', 'sent', 'delivered', 'read', 'failed') DEFAULT 'pending', `sentBy` INTEGER, `timestamp` DATETIME, `isDeleted` TINYINT(1) DEFAULT false, `isEdited` TINYINT(1) DEFAULT false, `createdAt` DATETIME NOT NULL, `updatedAt` DATETIME NOT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
 
 ALTER TABLE `messages` ADD INDEX `messages_chat_id` (`chatId`);
 
@@ -197,6 +197,8 @@ ALTER TABLE `messages` CHANGE `sentBy` `sentBy` INTEGER;
 ALTER TABLE `messages` CHANGE `timestamp` `timestamp` DATETIME;
 
 ALTER TABLE `messages` CHANGE `isDeleted` `isDeleted` TINYINT(1) DEFAULT false;
+
+ALTER TABLE `messages` CHANGE `isEdited` `isEdited` TINYINT(1) DEFAULT false;
 
 ALTER TABLE `messages` CHANGE `createdAt` `createdAt` DATETIME NOT NULL;
 
