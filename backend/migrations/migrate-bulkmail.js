@@ -30,7 +30,10 @@
  *
  * SAFE TO RE-RUN: every insert is guarded by an existence check, so retrying after a
  * partial failure (e.g. a data conflict in a later row) will not duplicate anything
- * already created by an earlier attempt.
+ * already created by an earlier attempt. On top of that, every per-row insert across
+ * every section (users, SMTP, sender groups, senders, templates, contacts, plans) is
+ * wrapped so one bad/incomplete old row (missing SMTP host, etc.) is skipped and logged
+ * under the matching report.*Failed array instead of stopping the whole migration.
  *
  * USAGE:
  *   1. Point OLD_BULKMAIL_DB_* (see .env.example) at a database that has the real old data —
@@ -182,20 +185,24 @@ async function main() {
     const name = row.name || row.business_name || `User ${row.id}`;
     if (DRY_RUN) { console.log(`[DRY RUN] would create top-level reseller: ${name} (${phone})`); }
 
-    const result = await migrateTenant({
-      name, phone, email: row.email || row.business_email || null, role: 'reseller', parentCoreUserId: null,
-      businessFields: {
-        businessName: row.business_name || null,
-        businessEmail: row.business_email || null,
-        brand: row.brand || null,
-        logo: row.logo || null,
-        billingAddress: row.billing_address || null,
-        perHrLimit: parseInt(row.per_hr_limit) || 100,
-      },
-      balance: parseFloat(row.availble_blnce) || 0,
-      report, tempPasswords,
-    });
-    if (result) idMap.set(String(row.id), result);
+    try {
+      const result = await migrateTenant({
+        name, phone, email: row.email || row.business_email || null, role: 'reseller', parentCoreUserId: null,
+        businessFields: {
+          businessName: row.business_name || null,
+          businessEmail: row.business_email || null,
+          brand: row.brand || null,
+          logo: row.logo || null,
+          billingAddress: row.billing_address || null,
+          perHrLimit: parseInt(row.per_hr_limit) || 100,
+        },
+        balance: parseFloat(row.availble_blnce) || 0,
+        report, tempPasswords,
+      });
+      if (result) idMap.set(String(row.id), result);
+    } catch (err) {
+      report.usersSkipped.push({ oldId: row.id, phone, reason: `failed: ${err.message}` });
+    }
   }
 
   for (const row of children) {
@@ -208,113 +215,143 @@ async function main() {
     const name = row.name || row.business_name || `User ${row.id}`;
     if (DRY_RUN) { console.log(`[DRY RUN] would create child user: ${name} (${phone}) under company ${parent.newCompanyId}`); }
 
-    const result = await migrateTenant({
-      name, phone, email: row.email || row.business_email || null, role: 'user', parentCoreUserId: parent.coreUserId,
-      businessFields: {
-        companyId: parent.newCompanyId,
-        businessName: row.business_name || null,
-        perHrLimit: parseInt(row.per_hr_limit) || 100,
-      },
-      balance: parseFloat(row.availble_blnce) || 0,
-      report, tempPasswords,
-    });
-    if (result) idMap.set(String(row.id), { ...result, newCompanyId: result.newCompanyId || parent.newCompanyId });
+    try {
+      const result = await migrateTenant({
+        name, phone, email: row.email || row.business_email || null, role: 'user', parentCoreUserId: parent.coreUserId,
+        businessFields: {
+          companyId: parent.newCompanyId,
+          businessName: row.business_name || null,
+          perHrLimit: parseInt(row.per_hr_limit) || 100,
+        },
+        balance: parseFloat(row.availble_blnce) || 0,
+        report, tempPasswords,
+      });
+      if (result) idMap.set(String(row.id), { ...result, newCompanyId: result.newCompanyId || parent.newCompanyId });
+    } catch (err) {
+      report.usersSkipped.push({ oldId: row.id, phone, reason: `failed: ${err.message}` });
+    }
   }
 
   const firstMigrated = [...idMap.values()][0];
 
   // ---------- 2. SMTP servers (global in old schema -> attached to first migrated company) ----------
   const oldSmtpIdToNew = new Map();
+  report.smtpFailed = [];
   if (firstMigrated) {
     const [smtpRows] = await oldConn.query('SELECT * FROM `tbl_smtp`');
     const SECURE_VALUES = new Set(['none', 'ssl', 'tls']);
     for (const row of smtpRows) {
       if (DRY_RUN) { report.smtpCreated++; continue; }
-      const secure = SECURE_VALUES.has(String(row.smtp_secure || '').toLowerCase())
-        ? String(row.smtp_secure).toLowerCase() : 'tls';
-      const existing = await BmSmtp.findOne({
-        where: { companyId: firstMigrated.newCompanyId, host: row.smtp_host, port: parseInt(row.smtp_port) || 587, username: row.smtp_user },
-      });
-      if (existing) {
-        oldSmtpIdToNew.set(String(row.id), existing.id);
+      if (!row.smtp_host) {
         report.smtpSkipped = (report.smtpSkipped || 0) + 1;
+        report.smtpFailed.push({ oldId: row.id, reason: 'no host on old row' });
         continue;
       }
-      const smtp = await BmSmtp.create({
-        companyId: firstMigrated.newCompanyId,
-        name: `${row.smtp_host || 'SMTP'} (migrated)`,
-        host: row.smtp_host,
-        port: parseInt(row.smtp_port) || 587,
-        username: row.smtp_user,
-        password: row.smtp_pass,
-        secure,
-      });
-      oldSmtpIdToNew.set(String(row.id), smtp.id);
-      report.smtpCreated++;
+      try {
+        const secure = SECURE_VALUES.has(String(row.smtp_secure || '').toLowerCase())
+          ? String(row.smtp_secure).toLowerCase() : 'tls';
+        const existing = await BmSmtp.findOne({
+          where: { companyId: firstMigrated.newCompanyId, host: row.smtp_host, port: parseInt(row.smtp_port) || 587, username: row.smtp_user || '' },
+        });
+        if (existing) {
+          oldSmtpIdToNew.set(String(row.id), existing.id);
+          report.smtpSkipped = (report.smtpSkipped || 0) + 1;
+          continue;
+        }
+        const smtp = await BmSmtp.create({
+          companyId: firstMigrated.newCompanyId,
+          name: `${row.smtp_host || 'SMTP'} (migrated)`,
+          host: row.smtp_host,
+          port: parseInt(row.smtp_port) || 587,
+          username: row.smtp_user || '',
+          password: row.smtp_pass || '',
+          secure,
+        });
+        oldSmtpIdToNew.set(String(row.id), smtp.id);
+        report.smtpCreated++;
+      } catch (err) {
+        report.smtpFailed.push({ oldId: row.id, host: row.smtp_host, reason: err.message });
+      }
     }
   }
 
   // ---------- 3. Sender groups ----------
   const oldSenderGroupIdToNew = new Map();
+  report.senderGroupsFailed = [];
   const [senderGroupRows] = await oldConn.query('SELECT * FROM `tbl_sender_group`');
   for (const row of senderGroupRows) {
     const owner = idMap.get(String(row.user_id)) || firstMigrated;
     if (!owner) continue;
     if (DRY_RUN) { report.senderGroupsCreated++; continue; }
-    const groupName = row.group_name || `Group ${row.id}`;
-    const existing = await BmSenderGroup.findOne({ where: { companyId: owner.newCompanyId, name: groupName } });
-    if (existing) {
-      oldSenderGroupIdToNew.set(String(row.id), existing.id);
-      report.senderGroupsSkipped = (report.senderGroupsSkipped || 0) + 1;
-      continue;
+    try {
+      const groupName = row.group_name || `Group ${row.id}`;
+      const existing = await BmSenderGroup.findOne({ where: { companyId: owner.newCompanyId, name: groupName } });
+      if (existing) {
+        oldSenderGroupIdToNew.set(String(row.id), existing.id);
+        report.senderGroupsSkipped = (report.senderGroupsSkipped || 0) + 1;
+        continue;
+      }
+      const group = await BmSenderGroup.create({ companyId: owner.newCompanyId, name: groupName });
+      oldSenderGroupIdToNew.set(String(row.id), group.id);
+      report.senderGroupsCreated++;
+    } catch (err) {
+      report.senderGroupsFailed.push({ oldId: row.id, reason: err.message });
     }
-    const group = await BmSenderGroup.create({ companyId: owner.newCompanyId, name: groupName });
-    oldSenderGroupIdToNew.set(String(row.id), group.id);
-    report.senderGroupsCreated++;
   }
 
   // ---------- 4. Senders ----------
+  report.sendersFailed = [];
   const [senderRows] = await oldConn.query('SELECT * FROM `sm_sender`');
   for (const row of senderRows) {
     const owner = idMap.get(String(row.user_id)) || firstMigrated;
     if (!owner || !row.email) continue;
     if (DRY_RUN) { report.sendersCreated++; continue; }
-    const existing = await BmSender.findOne({ where: { companyId: owner.newCompanyId, email: row.email } });
-    if (existing) { report.sendersSkipped = (report.sendersSkipped || 0) + 1; continue; }
-    await BmSender.create({
-      companyId: owner.newCompanyId,
-      name: row.name || row.email,
-      email: row.email,
-      replyName: row.reply_name || null,
-      replyEmail: row.reply_email || null,
-      smtpId: oldSmtpIdToNew.get(String(row.sender_smpt)) || null,
-      senderGroupId: oldSenderGroupIdToNew.get(String(row.sender_smpt_grup)) || null,
-    });
-    report.sendersCreated++;
+    try {
+      const existing = await BmSender.findOne({ where: { companyId: owner.newCompanyId, email: row.email } });
+      if (existing) { report.sendersSkipped = (report.sendersSkipped || 0) + 1; continue; }
+      await BmSender.create({
+        companyId: owner.newCompanyId,
+        name: row.name || row.email,
+        email: row.email,
+        replyName: row.reply_name || null,
+        replyEmail: row.reply_email || null,
+        smtpId: oldSmtpIdToNew.get(String(row.sender_smpt)) || null,
+        senderGroupId: oldSenderGroupIdToNew.get(String(row.sender_smpt_grup)) || null,
+      });
+      report.sendersCreated++;
+    } catch (err) {
+      report.sendersFailed.push({ oldId: row.id, email: row.email, reason: err.message });
+    }
   }
 
   // ---------- 5. Templates ----------
+  report.templatesFailed = [];
   const [templateRows] = await oldConn.query('SELECT * FROM `sm_templates`');
   for (const row of templateRows) {
     const owner = idMap.get(String(row.user_id)) || firstMigrated;
     if (!owner || !row.template) continue;
     if (DRY_RUN) { report.templatesCreated++; continue; }
-    const templateName = row.name || `Template ${row.id}`;
-    const existing = await BmTemplate.findOne({ where: { companyId: owner.newCompanyId, name: templateName } });
-    if (existing) { report.templatesSkipped = (report.templatesSkipped || 0) + 1; continue; }
-    await BmTemplate.create({
-      companyId: owner.newCompanyId,
-      createdBy: owner.newUserId,
-      name: templateName,
-      subject: row.name || null,
-      body: row.template,
-      status: String(row.status) === '1' ? 'active' : 'draft',
-    });
-    report.templatesCreated++;
+    try {
+      const templateName = row.name || `Template ${row.id}`;
+      const existing = await BmTemplate.findOne({ where: { companyId: owner.newCompanyId, name: templateName } });
+      if (existing) { report.templatesSkipped = (report.templatesSkipped || 0) + 1; continue; }
+      await BmTemplate.create({
+        companyId: owner.newCompanyId,
+        createdBy: owner.newUserId,
+        name: templateName,
+        subject: row.name || null,
+        body: row.template,
+        status: String(row.status) === '1' ? 'active' : 'draft',
+      });
+      report.templatesCreated++;
+    } catch (err) {
+      report.templatesFailed.push({ oldId: row.id, reason: err.message });
+    }
   }
 
   // ---------- 6. Contacts (merge sm_contacts + tbl_contacts_list, dedupe by companyId+email) ----------
   const seenContact = new Set(); // `${companyId}:${email}`
+  report.contactsFailed = [];
 
   const [smContactRows] = await oldConn.query('SELECT * FROM `sm_contacts`');
   for (const row of smContactRows) {
@@ -325,18 +362,22 @@ async function main() {
       if (seenContact.has(key)) { report.contactsSkipped++; continue; }
       seenContact.add(key);
       if (DRY_RUN) { report.contactsCreated++; continue; }
-      const existing = await BmContact.findOne({ where: { companyId: owner.newCompanyId, email } });
-      if (existing) { report.contactsSkipped++; continue; }
-      await BmContact.create({
-        companyId: owner.newCompanyId,
-        name: row.name || null,
-        email,
-        companyName: row.company_name || null,
-        profession: row.proffesion || null,
-        col1: row.col_1 || null, col2: row.col_2 || null, col3: row.col_3 || null,
-        col4: row.col_4 || null, col5: row.col_5 || null,
-      });
-      report.contactsCreated++;
+      try {
+        const existing = await BmContact.findOne({ where: { companyId: owner.newCompanyId, email } });
+        if (existing) { report.contactsSkipped++; continue; }
+        await BmContact.create({
+          companyId: owner.newCompanyId,
+          name: row.name || null,
+          email,
+          companyName: row.company_name || null,
+          profession: row.proffesion || null,
+          col1: row.col_1 || null, col2: row.col_2 || null, col3: row.col_3 || null,
+          col4: row.col_4 || null, col5: row.col_5 || null,
+        });
+        report.contactsCreated++;
+      } catch (err) {
+        report.contactsFailed.push({ oldId: row.id, email, reason: err.message });
+      }
     }
   }
 
@@ -348,31 +389,40 @@ async function main() {
     if (seenContact.has(key)) { report.contactsSkipped++; continue; }
     seenContact.add(key);
     if (DRY_RUN) { report.contactsCreated++; continue; }
-    const existing = await BmContact.findOne({ where: { companyId: owner.newCompanyId, email: row.email } });
-    if (existing) { report.contactsSkipped++; continue; }
-    await BmContact.create({
-      companyId: owner.newCompanyId,
-      email: row.email,
-      isSubscribed: String(row.subscribe) !== '0',
-    });
-    report.contactsCreated++;
+    try {
+      const existing = await BmContact.findOne({ where: { companyId: owner.newCompanyId, email: row.email } });
+      if (existing) { report.contactsSkipped++; continue; }
+      await BmContact.create({
+        companyId: owner.newCompanyId,
+        email: row.email,
+        isSubscribed: String(row.subscribe) !== '0',
+      });
+      report.contactsCreated++;
+    } catch (err) {
+      report.contactsFailed.push({ oldId: row.id, email: row.email, reason: err.message });
+    }
   }
 
   // ---------- 7. Plans ----------
+  report.plansFailed = [];
   const [planRows] = await oldConn.query('SELECT * FROM `tbl_plan_email`');
   for (const row of planRows) {
     if (!row.name) continue;
     if (DRY_RUN) { report.plansCreated++; continue; }
-    const existing = await BmPlan.findOne({ where: { name: row.name } });
-    if (existing) continue;
-    await BmPlan.create({
-      name: row.name,
-      emailCount: parseInt(row.email) || 0,
-      validityDays: parseInt(row.valid) || 30,
-      price: parseFloat(row.price) || 0,
-      isActive: String(row.status).toLowerCase() !== 'inactive',
-    });
-    report.plansCreated++;
+    try {
+      const existing = await BmPlan.findOne({ where: { name: row.name } });
+      if (existing) continue;
+      await BmPlan.create({
+        name: row.name,
+        emailCount: parseInt(row.email) || 0,
+        validityDays: parseInt(row.valid) || 30,
+        price: parseFloat(row.price) || 0,
+        isActive: String(row.status).toLowerCase() !== 'inactive',
+      });
+      report.plansCreated++;
+    } catch (err) {
+      report.plansFailed.push({ oldId: row.id, reason: err.message });
+    }
   }
 
   await oldConn.end();
