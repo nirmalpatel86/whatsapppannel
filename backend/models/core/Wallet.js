@@ -39,6 +39,7 @@ const Wallet = coreSequelize.define('Wallet', {
   },
 }, {
   timestamps: true,
+  tableName: 'wallets',
 });
 
 module.exports = Wallet;

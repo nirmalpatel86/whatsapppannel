@@ -46,6 +46,7 @@ const Company = sequelize.define('Company', {
   },
 }, {
   timestamps: true,
+  tableName: 'companies',
 });
 
 Company.prototype.toJSON = function () {

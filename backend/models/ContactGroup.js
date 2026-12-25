@@ -23,6 +23,8 @@ const ContactGroup = sequelize.define('ContactGroup', {
     type: DataTypes.INTEGER,
     allowNull: false,
   },
+}, {
+  tableName: 'contactgroups',
 });
 
 module.exports = ContactGroup;

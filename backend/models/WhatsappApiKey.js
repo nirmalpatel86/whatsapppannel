@@ -39,6 +39,7 @@ const WhatsappApiKey = sequelize.define('WhatsappApiKey', {
   },
 }, {
   timestamps: true,
+  tableName: 'whatsappapikeys',
   hooks: {
     // Must run before validation (not beforeCreate) — apiKey is NOT NULL, and
     // Sequelize validates required fields before beforeCreate hooks ever run.

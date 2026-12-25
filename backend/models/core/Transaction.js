@@ -68,6 +68,7 @@ const Transaction = coreSequelize.define('Transaction', {
   },
 }, {
   timestamps: true,
+  tableName: 'transactions',
   indexes: [
     { fields: ['walletId'] },
     { fields: ['userId'] },

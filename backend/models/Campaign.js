@@ -105,6 +105,7 @@ const Campaign = sequelize.define('Campaign', {
   },
 }, {
   timestamps: true,
+  tableName: 'campaigns',
 });
 
 module.exports = Campaign;

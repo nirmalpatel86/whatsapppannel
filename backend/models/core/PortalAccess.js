@@ -29,6 +29,7 @@ const PortalAccess = coreSequelize.define('PortalAccess', {
   },
 }, {
   timestamps: true,
+  tableName: 'portalaccesses',
   indexes: [
     { unique: true, fields: ['userId', 'portal'] },
   ],

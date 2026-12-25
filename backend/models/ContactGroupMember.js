@@ -16,6 +16,7 @@ const ContactGroupMember = sequelize.define('ContactGroupMember', {
     allowNull: false,
   },
 }, {
+  tableName: 'contactgroupmembers',
   indexes: [
     { unique: true, fields: ['groupId', 'contactId'] },
   ],
