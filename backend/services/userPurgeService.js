@@ -1,6 +1,6 @@
 const { Op } = require('sequelize');
 const {
-  sequelize, User, Company, WhatsappAccount, Contact, Chat, Message, Campaign,
+  sequelize, User, WhatsappAccount, Contact, Chat, Message, Campaign,
   MessageTemplate, ContactGroup, ContactGroupMember,
   WhatsappApiKey, ConnectionLog, ImpersonationLog,
 } = require('../models');
@@ -18,9 +18,11 @@ const {
   coreSequelize, CoreUser, Wallet: CoreWallet, Transaction: CoreTransaction,
 } = require('../models/core');
 
-// Roles that get their own isolated company at creation (see userController.create) —
-// deleting one of these means deleting the whole company, since it's never shared.
-const OWNS_COMPANY_ROLES = ['super_admin', 'admin', 'reseller'];
+// Roles that own their own isolated tenant space at creation (see userController.create) —
+// deleting one of these means deleting the whole tenant, since it's never shared.
+// WhatsApp uses tenantId (self-referential); SMS/BulkMail still use the older
+// companyId/Company system until their own phase of the tenant migration.
+const OWNS_TENANT_ROLES = ['super_admin', 'admin', 'reseller'];
 
 async function idsOf(model, where, transaction) {
   const rows = await model.findAll({ where, attributes: ['id'], transaction });
@@ -29,28 +31,25 @@ async function idsOf(model, where, transaction) {
 
 async function purgeWhatsappPortal(localUser, coreRole) {
   return sequelize.transaction(async (t) => {
-    if (OWNS_COMPANY_ROLES.includes(coreRole) && localUser.companyId) {
-      const companyId = localUser.companyId;
-      const userIds = await idsOf(User, { companyId }, t);
-      const accountIds = await idsOf(WhatsappAccount, { companyId }, t);
-      const groupIds = await idsOf(ContactGroup, { companyId }, t);
+    if (OWNS_TENANT_ROLES.includes(coreRole) && localUser.tenantId) {
+      const tenantId = localUser.tenantId;
+      const userIds = await idsOf(User, { tenantId }, t);
+      const accountIds = await idsOf(WhatsappAccount, { tenantId }, t);
+      const groupIds = await idsOf(ContactGroup, { tenantId }, t);
 
       await Message.destroy({ where: { whatsappAccountId: accountIds }, transaction: t });
-      await ConnectionLog.destroy({ where: { companyId }, transaction: t });
-      await Chat.destroy({ where: { companyId }, transaction: t });
+      await ConnectionLog.destroy({ where: { tenantId }, transaction: t });
+      await Chat.destroy({ where: { tenantId }, transaction: t });
       await ContactGroupMember.destroy({ where: { groupId: groupIds }, transaction: t });
-      await ContactGroup.destroy({ where: { companyId }, transaction: t });
-      await Contact.destroy({ where: { companyId }, transaction: t });
-      await WhatsappApiKey.destroy({ where: { companyId }, transaction: t });
-      await Campaign.destroy({ where: { companyId }, transaction: t });
-      await MessageTemplate.destroy({ where: { companyId }, transaction: t });
+      await ContactGroup.destroy({ where: { tenantId }, transaction: t });
+      await Contact.destroy({ where: { tenantId }, transaction: t });
+      await WhatsappApiKey.destroy({ where: { tenantId }, transaction: t });
+      await Campaign.destroy({ where: { tenantId }, transaction: t });
+      await MessageTemplate.destroy({ where: { tenantId }, transaction: t });
       await ImpersonationLog.destroy({ where: { [Op.or]: [{ actorId: userIds }, { targetUserId: userIds }] }, transaction: t });
-      await WhatsappAccount.destroy({ where: { companyId }, transaction: t });
-      // Company.ownerId is NOT NULL, so it can't be cleared first: delete the company
-      // (which drops the row holding that reference) before deleting its owner user.
-      await Company.destroy({ where: { id: companyId }, transaction: t });
+      await WhatsappAccount.destroy({ where: { tenantId }, transaction: t });
       await User.destroy({ where: { id: userIds }, transaction: t });
-      return { scope: 'company', deletedUsers: userIds.length, deletedAccounts: accountIds.length };
+      return { scope: 'tenant', deletedUsers: userIds.length, deletedAccounts: accountIds.length };
     }
 
     const accountIds = await idsOf(WhatsappAccount, { createdBy: localUser.id }, t);
@@ -69,7 +68,7 @@ async function purgeWhatsappPortal(localUser, coreRole) {
 
 async function purgeSmsPortal(localUser, coreRole) {
   return smsSequelize.transaction(async (t) => {
-    if (OWNS_COMPANY_ROLES.includes(coreRole) && localUser.companyId) {
+    if (OWNS_TENANT_ROLES.includes(coreRole) && localUser.companyId) {
       const companyId = localUser.companyId;
       const userIds = await idsOf(SmsUser, { companyId }, t);
       const campaignIds = await idsOf(SmsCampaign, { companyId }, t);
@@ -107,7 +106,7 @@ async function purgeSmsPortal(localUser, coreRole) {
 
 async function purgeBulkmailPortal(localUser, coreRole) {
   return bulkmailSequelize.transaction(async (t) => {
-    if (OWNS_COMPANY_ROLES.includes(coreRole) && localUser.companyId) {
+    if (OWNS_TENANT_ROLES.includes(coreRole) && localUser.companyId) {
       const companyId = localUser.companyId;
       const userIds = await idsOf(BmUser, { companyId }, t);
       const campaignIds = await idsOf(BmCampaign, { companyId }, t);

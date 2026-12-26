@@ -7,7 +7,7 @@ const Campaign = sequelize.define('Campaign', {
     primaryKey: true,
     autoIncrement: true,
   },
-  companyId: {
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: false,
   },

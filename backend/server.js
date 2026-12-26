@@ -19,7 +19,7 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const { Server } = require('socket.io');
 const path = require('path');
-const { sequelize, User, Company } = require('./models');
+const { sequelize, User } = require('./models');
 const jwt = require('jsonwebtoken');
 const sessionManager = require('./whatsapp/sessionManager');
 
@@ -81,7 +81,6 @@ app.use('/api/core-admin', require('./routes/coreAdmin'));
 // WhatsApp Routes
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/users', require('./routes/users'));
-app.use('/api/companies', require('./routes/companies'));
 // Must be registered before /api/whatsapp below — that router's blanket
 // `authenticate` middleware would otherwise intercept /api/whatsapp/meta/webhook
 // (Meta calls it with no auth header) before Express ever reaches this one.
@@ -142,27 +141,27 @@ app.get('/api/stats', authenticate, async (req, res) => {
   try {
     const userId = req.user.id;
     const role = req.user.role;
-    const companyId = req.user.companyId;
+    const tenantId = req.user.tenantId;
 
     let accountFilter, chatFilter, contactFilter, campaignFilter, messageFilter;
 
     if (role === 'super_admin') {
-      accountFilter = { companyId };
-      chatFilter = { companyId };
-      contactFilter = { companyId };
-      campaignFilter = { companyId };
-      messageFilter = { companyId };
+      accountFilter = { tenantId };
+      chatFilter = { tenantId };
+      contactFilter = { tenantId };
+      campaignFilter = { tenantId };
+      messageFilter = { tenantId };
     } else if (role === 'reseller') {
-      accountFilter = { companyId };
-      chatFilter = { companyId };
-      contactFilter = { companyId };
-      campaignFilter = { companyId };
-      messageFilter = { companyId };
+      accountFilter = { tenantId };
+      chatFilter = { tenantId };
+      contactFilter = { tenantId };
+      campaignFilter = { tenantId };
+      messageFilter = { tenantId };
     } else {
       const userAccountIds = (await WA.findAll({ where: { createdBy: userId }, attributes: ['id'], raw: true })).map(a => a.id);
       accountFilter = { createdBy: userId };
       chatFilter = { whatsappAccountId: { [require('sequelize').Op.in]: userAccountIds } };
-      contactFilter = { companyId, id: { [require('sequelize').Op.in]: require('sequelize').literal(`(SELECT DISTINCT contactId FROM chats WHERE whatsappAccountId IN (${userAccountIds.length ? userAccountIds.join(',') : 0}))`) } };
+      contactFilter = { tenantId, id: { [require('sequelize').Op.in]: require('sequelize').literal(`(SELECT DISTINCT contactId FROM chats WHERE whatsappAccountId IN (${userAccountIds.length ? userAccountIds.join(',') : 0}))`) } };
       campaignFilter = { createdBy: userId };
       messageFilter = { whatsappAccountId: { [require('sequelize').Op.in]: userAccountIds } };
     }
@@ -343,8 +342,8 @@ io.use(async (socket, next) => {
 
 io.on('connection', (socket) => {
   const user = socket.user;
-  if (user.companyId) {
-    socket.join(`company_${user.companyId}`);
+  if (user.tenantId) {
+    socket.join(`tenant_${user.tenantId}`);
   }
   if (user.role === 'super_admin') {
     socket.join('super_admin');
@@ -464,8 +463,7 @@ const startServer = async () => {
         password: 'admin123', role: 'super_admin', portal: 'whatsapp',
       });
       const waAdmin = await User.create({ coreUserId: waCoreUser.id });
-      const waCompany = await Company.create({ name: 'Admin Company', ownerId: waAdmin.id });
-      await waAdmin.update({ companyId: waCompany.id });
+      await waAdmin.update({ tenantId: waAdmin.id });
       console.log(`WhatsApp default super admin created: ${DEFAULT_ADMIN_PHONE} / admin123`);
 
       const { coreUser: smsCoreUser } = await findOrCreateCoreUserForPortal({

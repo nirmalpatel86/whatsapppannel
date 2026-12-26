@@ -51,13 +51,13 @@ exports.sendMessage = async (req, res) => {
     const msgType = mediaUrl ? guessMediaType(mediaUrl) : 'text';
 
     const [contact] = await Contact.findOrCreate({
-      where: { companyId: account.companyId, phone },
+      where: { tenantId: account.tenantId, phone },
       defaults: { name: phone },
     });
 
     const [chat] = await Chat.findOrCreate({
       where: { contactId: contact.id, whatsappAccountId: account.id },
-      defaults: { companyId: account.companyId },
+      defaults: { tenantId: account.tenantId },
     });
 
     const result = await sessionManager.sendMessage(account.id, phone, { type: msgType, body: message, mediaUrl });
@@ -66,7 +66,7 @@ exports.sendMessage = async (req, res) => {
       chatId: chat.id,
       whatsappAccountId: account.id,
       contactId: contact.id,
-      companyId: account.companyId,
+      tenantId: account.tenantId,
       waMessageId: result.key.id,
       direction: 'outbound',
       type: msgType,

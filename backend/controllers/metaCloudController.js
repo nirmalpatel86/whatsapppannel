@@ -1,7 +1,7 @@
 const path = require('path');
 const crypto = require('crypto');
 const { WhatsappAccount, User, MessageTemplate } = require('../models');
-const { getVisibleCompanyIds } = require('../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../utils/scopeHelper');
 const metaCloudProvider = require('../whatsapp/metaCloudProvider');
 const messageIngest = require('../whatsapp/messageIngest');
 
@@ -11,8 +11,8 @@ const uploadsDir = path.join(__dirname, '..', 'uploads');
 const canAccessAccount = async (req, account) => {
   if (req.user.role === 'user') return account.createdBy === req.user.id;
   if (req.user.role === 'super_admin') return true;
-  const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-  return visibleCompanyIds.includes(account.companyId);
+  const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+  return visibleTenantIds.includes(account.tenantId);
 };
 
 // Per-client isolated model: each client brings their own Meta app + a permanent System
@@ -72,7 +72,7 @@ exports.connect = async (req, res) => {
       status: 'connected',
     });
 
-    messageIngest.emitToCompany(account.companyId, 'connection_update', {
+    messageIngest.emitToTenant(account.tenantId, 'connection_update', {
       accountId: account.id,
       status: 'connected',
       phone: account.phone,

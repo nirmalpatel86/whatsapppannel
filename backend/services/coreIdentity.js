@@ -1,7 +1,7 @@
 // Shared identity helpers for every portal's local user row. Local Users/sms_users/
-// bm_users tables only keep companyId, coreUserId and their own portal-specific
-// business fields — all identity (name/phone/email/password/role/hierarchy/active)
-// lives solely in the core_panel CoreUser + PortalAccess, fetched here.
+// bm_users tables only keep their tenant/company link, coreUserId and their own
+// portal-specific business fields — all identity (name/phone/email/password/role/
+// hierarchy/active) lives solely in the core_panel CoreUser + PortalAccess, fetched here.
 const { CoreUser, PortalAccess } = require('../models/core');
 
 function identityFields(coreUser, portalAccess) {
@@ -34,8 +34,8 @@ function mergeForAuth(localUser, identity) {
   return localUser;
 }
 
-// API responses: localUser.toJSON() (companyId, portal-specific fields, coreUserId)
-// plus identity fields layered on top.
+// API responses: localUser.toJSON() (tenantId/companyId, portal-specific fields,
+// coreUserId) plus identity fields layered on top.
 function mergeForResponse(localUser, identity) {
   return { ...localUser.toJSON(), ...identity.fields };
 }

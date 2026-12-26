@@ -309,7 +309,6 @@ const Users = () => {
               <th style={styles.th}>Phone</th>
               <th style={styles.th}>Email</th>
               <th style={styles.th}>Role</th>
-              <th style={styles.th}>Company</th>
               <th style={styles.th}>WA Limit</th>
               <th style={styles.th}>WA Provider</th>
               <th style={styles.th}>Status</th>
@@ -336,7 +335,6 @@ const Users = () => {
                     {u.role?.replace('_', ' ')}
                   </span>
                 </td>
-                <td style={{ ...styles.td, color: '#6b7280' }}>{u.Company?.name || '-'}</td>
                 <td style={{ ...styles.td, color: '#6b7280', textAlign: 'center' }}>{u.maxWhatsappAccounts || 1}</td>
                 <td style={{ ...styles.td, color: '#6b7280', textAlign: 'center', textTransform: 'capitalize' }}>{u.whatsappProviderAccess || 'baileys'}</td>
                 <td style={styles.td}>

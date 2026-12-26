@@ -3,15 +3,15 @@ const { Transaction } = require('../models/core');
 const sessionManager = require('../whatsapp/sessionManager');
 const walletService = require('../services/walletService');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../utils/scopeHelper');
 
 exports.list = async (req, res) => {
   try {
     const where = {};
     if (req.user.role === 'super_admin') {
-      where.companyId = req.query.companyId || req.user.companyId;
+      where.tenantId = req.query.tenantId || req.user.tenantId;
     } else if (req.user.role === 'admin' || req.user.role === 'reseller') {
-      where.companyId = { [Op.in]: await getVisibleCompanyIds(User, req.user) };
+      where.tenantId = { [Op.in]: await getVisibleTenantIds(User, req.user) };
     } else {
       where.createdBy = req.user.id;
     }
@@ -34,8 +34,8 @@ exports.get = async (req, res) => {
     });
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(campaign.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(campaign.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -47,9 +47,9 @@ exports.get = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const {
       name, whatsappAccountId, type, messageBody, mediaUrl,
@@ -61,7 +61,7 @@ exports.create = async (req, res) => {
 
     if (groupIds && groupIds.length > 0) {
       const groups = await ContactGroup.findAll({
-        where: { id: groupIds, companyId },
+        where: { id: groupIds, tenantId },
         include: [{ model: Contact, attributes: ['phone'] }],
       });
       for (const group of groups) {
@@ -72,7 +72,7 @@ exports.create = async (req, res) => {
     }
 
     const campaign = await Campaign.create({
-      companyId,
+      tenantId,
       whatsappAccountId,
       createdBy: req.user.id,
       name,
@@ -100,8 +100,8 @@ exports.start = async (req, res) => {
     const campaign = await Campaign.findByPk(req.params.id);
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(campaign.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(campaign.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -158,8 +158,8 @@ exports.pause = async (req, res) => {
     const campaign = await Campaign.findByPk(req.params.id);
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(campaign.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(campaign.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -206,20 +206,20 @@ async function runCampaign(campaignId) {
       await sessionManager.sendMessage(campaign.whatsappAccountId, phone, content);
 
       let [contact] = await Contact.findOrCreate({
-        where: { companyId: campaign.companyId, phone },
+        where: { tenantId: campaign.tenantId, phone },
         defaults: { name: phone },
       });
 
       let [chat] = await Chat.findOrCreate({
         where: { contactId: contact.id, whatsappAccountId: campaign.whatsappAccountId },
-        defaults: { companyId: campaign.companyId },
+        defaults: { tenantId: campaign.tenantId },
       });
 
       const msg = await Message.create({
         chatId: chat.id,
         whatsappAccountId: campaign.whatsappAccountId,
         contactId: contact.id,
-        companyId: campaign.companyId,
+        tenantId: campaign.tenantId,
         direction: 'outbound',
         type: campaign.type,
         body: campaign.messageBody,
@@ -262,8 +262,8 @@ exports.exportCsv = async (req, res) => {
     const campaign = await Campaign.findByPk(req.params.id);
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(campaign.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(campaign.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -295,8 +295,8 @@ exports.delete = async (req, res) => {
     const campaign = await Campaign.findByPk(req.params.id);
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(campaign.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(campaign.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }

@@ -12,7 +12,7 @@ const WhatsappApiKey = sequelize.define('WhatsappApiKey', {
     type: DataTypes.INTEGER,
     allowNull: false,
   },
-  companyId: {
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: false,
   },

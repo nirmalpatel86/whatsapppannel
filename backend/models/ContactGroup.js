@@ -7,7 +7,7 @@ const ContactGroup = sequelize.define('ContactGroup', {
     primaryKey: true,
     autoIncrement: true,
   },
-  companyId: {
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: false,
   },

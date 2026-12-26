@@ -19,7 +19,7 @@ const ImpersonationLog = sequelize.define('ImpersonationLog', {
     type: DataTypes.INTEGER,
     allowNull: false,
   },
-  companyId: {
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: true,
   },

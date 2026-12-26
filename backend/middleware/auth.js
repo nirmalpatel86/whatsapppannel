@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const { User, Company } = require('../models');
+const { User } = require('../models');
 const { loadIdentity, mergeForAuth } = require('../services/coreIdentity');
 
 const authenticate = async (req, res, next) => {
@@ -14,9 +14,7 @@ const authenticate = async (req, res, next) => {
     if (decoded.service && decoded.service !== 'whatsapp') {
       return res.status(401).json({ error: 'Invalid service token' });
     }
-    const user = await User.findByPk(decoded.id, {
-      include: [{ model: Company }],
-    });
+    const user = await User.findByPk(decoded.id);
     if (!user) {
       return res.status(401).json({ error: 'Invalid or inactive user' });
     }
@@ -43,15 +41,15 @@ const authorize = (...roles) => {
   };
 };
 
-const companyAccess = async (req, res, next) => {
+const tenantAccess = async (req, res, next) => {
   if (req.user.role === 'super_admin') {
     return next();
   }
-  if (!req.user.companyId) {
-    return res.status(403).json({ error: 'No company assigned' });
+  if (!req.user.tenantId) {
+    return res.status(403).json({ error: 'No tenant assigned' });
   }
-  req.companyId = req.user.companyId;
+  req.tenantId = req.user.tenantId;
   next();
 };
 
-module.exports = { authenticate, authorize, companyAccess };
+module.exports = { authenticate, authorize, tenantAccess };

@@ -12,12 +12,13 @@ const { identityFields, mergeForResponse } = require('./coreIdentity');
  * @param {object} opts
  * @param {'whatsapp'|'sms'|'bulkmail'} opts.portal
  * @param {import('sequelize').Model} opts.LocalUserModel - e.g. User, SmsUser, BmUser
- * @param {import('sequelize').Model} opts.LocalCompanyModel - e.g. Company, SmsCompany, BmCompany
+ * @param {import('sequelize').Model} [opts.LocalCompanyModel] - e.g. SmsCompany, BmCompany; omit for a portal
+ *   already migrated to tenantId (see "Remove the Company concept everywhere" plan)
  * @param {object} opts.walletService - this portal's wallet service (getOrCreateWallet by local id)
  */
 function createPortalAuthController({ portal, LocalUserModel, LocalCompanyModel, walletService }) {
   const generateToken = (localUser, coreUser) => jwt.sign(
-    { id: localUser.id, role: coreUser.role, companyId: localUser.companyId, coreUserId: coreUser.id, service: portal },
+    { id: localUser.id, role: coreUser.role, tenantId: localUser.tenantId, companyId: localUser.companyId, coreUserId: coreUser.id, service: portal },
     process.env.JWT_SECRET,
     { expiresIn: process.env.JWT_EXPIRES_IN }
   );
@@ -58,11 +59,15 @@ function createPortalAuthController({ portal, LocalUserModel, LocalCompanyModel,
       });
 
       const localUser = await LocalUserModel.create({ coreUserId: coreUser.id });
-      const company = await LocalCompanyModel.create({
-        name: companyName || `${name}'s Company`,
-        ownerId: localUser.id,
-      });
-      await localUser.update({ companyId: company.id });
+      if (LocalCompanyModel) {
+        const company = await LocalCompanyModel.create({
+          name: companyName || `${name}'s Company`,
+          ownerId: localUser.id,
+        });
+        await localUser.update({ companyId: company.id });
+      } else {
+        await localUser.update({ tenantId: localUser.id });
+      }
 
       const token = generateToken(localUser, coreUser);
       res.status(201).json({ token, user: await buildUserPayload(localUser, coreUser) });

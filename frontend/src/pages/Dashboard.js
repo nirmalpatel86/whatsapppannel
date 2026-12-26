@@ -48,7 +48,7 @@ const Dashboard = () => {
           Welcome back, {user?.name}
         </h2>
         <p style={{ margin: 0, color: '#6b7280', fontSize: 16 }}>
-          {user?.role?.replace('_', ' ')} {user?.Company?.name ? `· ${user.Company.name}` : ''}
+          {user?.role?.replace('_', ' ')}
         </p>
       </div>
 

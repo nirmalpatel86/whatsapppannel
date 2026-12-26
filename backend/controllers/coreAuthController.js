@@ -14,7 +14,6 @@ const PORTAL_PRIORITY = ['whatsapp', 'sms', 'bulkmail'];
 const PORTALS = {
   whatsapp: () => ({
     LocalUserModel: require('../models').User,
-    LocalCompanyModel: require('../models').Company,
     walletService: require('../services/walletService'),
     authController: require('./authController'),
   }),

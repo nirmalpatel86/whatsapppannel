@@ -10,15 +10,15 @@ const setIO = (io) => {
   ioInstance = io;
 };
 
-const emitToCompany = (companyId, event, data) => {
+const emitToTenant = (tenantId, event, data) => {
   if (ioInstance) {
-    ioInstance.to(`company_${companyId}`).emit(event, data);
+    ioInstance.to(`tenant_${tenantId}`).emit(event, data);
   }
 };
 
 const ingestInboundMessage = async ({ account, phone, pushName, waMessageId, type, body, mediaUrl, timestamp }) => {
   let [contact] = await Contact.findOrCreate({
-    where: { companyId: account.companyId, phone },
+    where: { tenantId: account.tenantId, phone },
     defaults: { name: pushName || phone, pushName: pushName || null, lastMessageAt: timestamp },
   });
   if (pushName && contact.pushName !== pushName) {
@@ -27,14 +27,14 @@ const ingestInboundMessage = async ({ account, phone, pushName, waMessageId, typ
 
   let [chat] = await Chat.findOrCreate({
     where: { contactId: contact.id, whatsappAccountId: account.id },
-    defaults: { companyId: account.companyId },
+    defaults: { tenantId: account.tenantId },
   });
 
   const message = await Message.create({
     chatId: chat.id,
     whatsappAccountId: account.id,
     contactId: contact.id,
-    companyId: account.companyId,
+    tenantId: account.tenantId,
     waMessageId,
     direction: 'inbound',
     type,
@@ -52,7 +52,7 @@ const ingestInboundMessage = async ({ account, phone, pushName, waMessageId, typ
 
   await contact.update({ lastMessageAt: timestamp });
 
-  emitToCompany(account.companyId, 'new_message', {
+  emitToTenant(account.tenantId, 'new_message', {
     message: message.toJSON(),
     chat: chat.toJSON(),
     contact: contact.toJSON(),
@@ -70,7 +70,7 @@ const ingestStatusUpdate = async ({ account, waMessageId, status }) => {
   if ((STATUS_ORDER[status] ?? 0) <= (STATUS_ORDER[message.status] ?? 0)) return;
 
   await message.update({ status });
-  emitToCompany(account.companyId, 'message_status', {
+  emitToTenant(account.tenantId, 'message_status', {
     messageId: message.id,
     chatId: message.chatId,
     waMessageId,
@@ -80,7 +80,7 @@ const ingestStatusUpdate = async ({ account, waMessageId, status }) => {
 
 module.exports = {
   setIO,
-  emitToCompany,
+  emitToTenant,
   ingestInboundMessage,
   ingestStatusUpdate,
 };

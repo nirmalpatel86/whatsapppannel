@@ -15,7 +15,6 @@ import Campaigns from './pages/Campaigns';
 import Templates from './pages/Templates';
 import Users from './pages/Users';
 import UserAccess from './pages/UserAccess';
-import Companies from './pages/Companies';
 import Recharge from './pages/Recharge';
 import Transactions from './pages/Transactions';
 import ContactGroups from './pages/ContactGroups';
@@ -117,9 +116,6 @@ function App() {
             } />
             <Route path="portal-access" element={
               <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><UserAccess /></PrivateRoute>
-            } />
-            <Route path="companies" element={
-              <PrivateRoute roles={['super_admin']}><Companies /></PrivateRoute>
             } />
             <Route path="recharge" element={
               <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><Recharge /></PrivateRoute>
