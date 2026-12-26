@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const { SmsUser, SmsCompany } = require('../models/sms');
+const { SmsUser } = require('../models/sms');
 const { loadIdentity, mergeForAuth } = require('../services/coreIdentity');
 
 const smsAuthenticate = async (req, res, next) => {
@@ -14,9 +14,7 @@ const smsAuthenticate = async (req, res, next) => {
     if (decoded.service !== 'sms') {
       return res.status(401).json({ error: 'Invalid service token' });
     }
-    const user = await SmsUser.findByPk(decoded.id, {
-      include: [{ model: SmsCompany }],
-    });
+    const user = await SmsUser.findByPk(decoded.id);
     if (!user) {
       return res.status(401).json({ error: 'Invalid or inactive user' });
     }
@@ -43,15 +41,15 @@ const smsAuthorize = (...roles) => {
   };
 };
 
-const smsCompanyAccess = async (req, res, next) => {
+const smsTenantAccess = async (req, res, next) => {
   if (req.user.role === 'super_admin') {
     return next();
   }
-  if (!req.user.companyId) {
-    return res.status(403).json({ error: 'No company assigned' });
+  if (!req.user.tenantId) {
+    return res.status(403).json({ error: 'No tenant assigned' });
   }
-  req.companyId = req.user.companyId;
+  req.tenantId = req.user.tenantId;
   next();
 };
 
-module.exports = { smsAuthenticate, smsAuthorize, smsCompanyAccess };
+module.exports = { smsAuthenticate, smsAuthorize, smsTenantAccess };

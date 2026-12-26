@@ -2,7 +2,7 @@ const { SmsCampaign, SmsCampaignMessage, SmsTemplate, SmsSenderId, SmsRoute, Sms
 const { Op } = require('sequelize');
 const http = require('http');
 const https = require('https');
-const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../../utils/scopeHelper');
 const smsWalletService = require('../../services/smsWalletService');
 const { extractTemplateVariables, renderTemplate } = require('../../utils/smsTemplateVars');
 
@@ -87,12 +87,12 @@ function deriveProviderMessageId(route, responseText) {
 
 // Numbers that are on this company's own blocklist, or whose SmsContact record is
 // flagged DND/blocked, must never receive a campaign send.
-async function findBlockedPhones(companyId, phones) {
+async function findBlockedPhones(tenantId, phones) {
   if (!phones.length) return new Set();
   const [blocklist, dndContacts] = await Promise.all([
-    SmsBlocklist.findAll({ where: { companyId, phone: { [Op.in]: phones } }, attributes: ['phone'] }),
+    SmsBlocklist.findAll({ where: { tenantId, phone: { [Op.in]: phones } }, attributes: ['phone'] }),
     SmsContact.findAll({
-      where: { companyId, phone: { [Op.in]: phones }, [Op.or]: [{ isDnd: true }, { isBlocked: true }] },
+      where: { tenantId, phone: { [Op.in]: phones }, [Op.or]: [{ isDnd: true }, { isBlocked: true }] },
       attributes: ['phone'],
     }),
   ]);
@@ -103,9 +103,9 @@ exports.list = async (req, res) => {
   try {
     const where = {};
     if (req.user.role === 'super_admin') {
-      where.companyId = req.query.companyId || req.user.companyId;
+      where.tenantId = req.query.tenantId || req.user.tenantId;
     } else if (req.user.role === 'admin' || req.user.role === 'reseller') {
-      where.companyId = { [Op.in]: await getVisibleCompanyIds(SmsUser, req.user) };
+      where.tenantId = { [Op.in]: await getVisibleTenantIds(SmsUser, req.user) };
     } else {
       where.createdBy = req.user.id;
     }
@@ -135,8 +135,8 @@ exports.get = async (req, res) => {
     });
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(campaign.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(campaign.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -197,9 +197,9 @@ exports.uploadPreview = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const {
       name, templateId, senderIdId, routeId,
@@ -213,7 +213,7 @@ exports.create = async (req, res) => {
     // Sender IDs and templates are DLT-sensitive: only an approved one may be used to
     // send, and its registered entityId/dltContentId are always taken from the record
     // itself, never from client input, so a caller can't forge compliance fields.
-    const senderIdRecord = await SmsSenderId.findOne({ where: { id: senderIdId, companyId } });
+    const senderIdRecord = await SmsSenderId.findOne({ where: { id: senderIdId, tenantId } });
     if (!senderIdRecord) return res.status(404).json({ error: 'Sender ID not found' });
     if (senderIdRecord.status !== 'approved') {
       return res.status(400).json({ error: `Sender ID "${senderIdRecord.senderId}" is not yet approved (status: ${senderIdRecord.status})` });
@@ -222,7 +222,7 @@ exports.create = async (req, res) => {
     let message, dltContentId, entityId, resolvedMessageType;
     let templateRecord = null;
     if (templateId) {
-      templateRecord = await SmsTemplate.findOne({ where: { id: templateId, companyId } });
+      templateRecord = await SmsTemplate.findOne({ where: { id: templateId, tenantId } });
       if (!templateRecord) return res.status(404).json({ error: 'Template not found' });
       if (templateRecord.status !== 'approved') {
         return res.status(400).json({ error: `Template "${templateRecord.name}" is not yet approved (status: ${templateRecord.status})` });
@@ -285,7 +285,7 @@ exports.create = async (req, res) => {
       const resolvedGroupIds = groupIds && groupIds.length ? groupIds : (groupId ? [groupId] : []);
       if (resolvedGroupIds.length > 0) {
         const groups = await SmsContactGroup.findAll({
-          where: { id: resolvedGroupIds, companyId },
+          where: { id: resolvedGroupIds, tenantId },
           include: [{ model: SmsContact, attributes: ['phone'] }],
         });
         for (const group of groups) {
@@ -302,7 +302,7 @@ exports.create = async (req, res) => {
 
     // Strip anyone on the company's DND/blocklist before the campaign is even created,
     // so a paused/restarted campaign can never retry a number that should never be sent to.
-    const blockedSet = await findBlockedPhones(companyId, allRecipients);
+    const blockedSet = await findBlockedPhones(tenantId, allRecipients);
     let blockedCount = 0;
     if (blockedSet.size) {
       if (isPersonalizedFlag) {
@@ -322,7 +322,7 @@ exports.create = async (req, res) => {
     }
 
     const campaign = await SmsCampaign.create({
-      companyId,
+      tenantId,
       createdBy: req.user.id,
       name,
       templateId: templateId || null,
@@ -377,8 +377,8 @@ exports.start = async (req, res) => {
     });
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(campaign.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(campaign.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -425,8 +425,8 @@ exports.pause = async (req, res) => {
     const campaign = await SmsCampaign.findByPk(req.params.id);
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(campaign.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(campaign.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -445,8 +445,8 @@ exports.delete = async (req, res) => {
     const campaign = await SmsCampaign.findByPk(req.params.id);
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(campaign.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(campaign.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }

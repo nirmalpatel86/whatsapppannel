@@ -19,7 +19,6 @@ const PORTALS = {
   }),
   sms: () => ({
     LocalUserModel: require('../models/sms').SmsUser,
-    LocalCompanyModel: require('../models/sms').SmsCompany,
     walletService: require('../services/smsWalletService'),
     authController: require('./sms/smsAuthController'),
   }),

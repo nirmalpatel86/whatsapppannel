@@ -7,7 +7,7 @@ const SmsContact = smsSequelize.define('SmsContact', {
     primaryKey: true,
     autoIncrement: true,
   },
-  companyId: {
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: false,
   },
@@ -58,7 +58,7 @@ const SmsContact = smsSequelize.define('SmsContact', {
   timestamps: true,
   tableName: 'sms_contacts',
   indexes: [
-    { unique: true, fields: ['companyId', 'phone'] },
+    { unique: true, fields: ['tenantId', 'phone'] },
   ],
 });
 

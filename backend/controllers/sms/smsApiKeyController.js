@@ -1,6 +1,6 @@
 const { SmsApiKey, SmsSenderId, SmsRoute, SmsUser } = require('../../models/sms');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../../utils/scopeHelper');
 
 exports.list = async (req, res) => {
   try {
@@ -8,7 +8,7 @@ exports.list = async (req, res) => {
     if (req.user.role === 'super_admin') {
       where = {};
     } else {
-      where = { companyId: { [Op.in]: await getVisibleCompanyIds(SmsUser, req.user) } };
+      where = { tenantId: { [Op.in]: await getVisibleTenantIds(SmsUser, req.user) } };
     }
     if (req.user.role === 'user') where.userId = req.user.id;
     const apiKeys = await SmsApiKey.findAll({
@@ -32,7 +32,7 @@ exports.create = async (req, res) => {
     const apiKey = await SmsApiKey.create({
       name,
       userId: req.user.id,
-      companyId: req.user.companyId,
+      tenantId: req.user.tenantId,
       senderIdId: senderIdId || null,
       routeId: routeId || null,
     });
@@ -47,8 +47,8 @@ exports.update = async (req, res) => {
     const apiKey = await SmsApiKey.findByPk(req.params.id);
     if (!apiKey) return res.status(404).json({ error: 'API key not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(apiKey.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(apiKey.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -70,8 +70,8 @@ exports.remove = async (req, res) => {
     const apiKey = await SmsApiKey.findByPk(req.params.id);
     if (!apiKey) return res.status(404).json({ error: 'API key not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(apiKey.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(apiKey.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }

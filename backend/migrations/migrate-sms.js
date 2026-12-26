@@ -9,7 +9,7 @@
  * - Old schema has no single "balance" — it's split into dnd_bal/non_dnd_bal/trans_bal/prem_bal/
  *   voice_bal. The new schema has one unified SmsWallet.balance, so these are summed.
  * - `blocklist_num` has no owner column in the old schema (it was global). All rows are
- *   attached to the first migrated super_admin's company. Redistribute manually if your old
+ *   attached to the first migrated super_admin's tenant. Redistribute manually if your old
  *   setup actually scoped blocklists per reseller.
  * - Gateway/route config (`smsc` table) is NOT migrated — route URLs/credentials differ in the
  *   new deployment and must be entered fresh under SMS > Routes.
@@ -37,7 +37,7 @@ const crypto = require('crypto');
 const mysql = require('mysql2/promise');
 
 const {
-  smsSequelize, SmsUser, SmsCompany, SmsWallet,
+  smsSequelize, SmsUser, SmsWallet,
   SmsContact, SmsContactGroup, SmsContactGroupMember,
   SmsTemplate, SmsBlocklist,
 } = require('../models/sms');
@@ -81,13 +81,13 @@ async function main() {
   console.log(`Connected. DRY_RUN=${DRY_RUN}`);
 
   const report = {
-    companiesCreated: 0, usersCreated: 0, usersSkipped: [],
+    usersCreated: 0, usersSkipped: [],
     contactsCreated: 0, contactsSkipped: 0, groupsCreated: 0,
     templatesCreated: 0, blocklistCreated: 0,
   };
   const tempPasswords = []; // { phone, name, role, tempPassword }
 
-  // ---------- 1. Users, companies, wallets ----------
+  // ---------- 1. Users, tenants, wallets ----------
   const [logins] = await oldConn.query('SELECT * FROM `login`');
   const [users] = await oldConn.query('SELECT * FROM `user`');
 
@@ -103,7 +103,7 @@ async function main() {
       || null;
   };
 
-  // oldUid (string) -> { newUserId, newCompanyId }
+  // oldUid (string) -> { newUserId, newTenantId }
   const idMap = new Map();
 
   // Pass 1: top-level accounts (super_admin / reseller) — no parent, or parent not in this dataset.
@@ -119,7 +119,7 @@ async function main() {
 
     const existing = await SmsUser.findOne({ where: { phone } });
     if (existing) {
-      idMap.set(String(loginRow.uid), { newUserId: existing.id, newCompanyId: existing.companyId });
+      idMap.set(String(loginRow.uid), { newUserId: existing.id, newTenantId: existing.tenantId });
       report.usersSkipped.push({ oldUid: loginRow.uid, reason: 'phone already exists', phone });
       continue;
     }
@@ -129,7 +129,7 @@ async function main() {
 
     if (DRY_RUN) {
       console.log(`[DRY RUN] would create top-level ${role}: ${name} (${phone})`);
-      idMap.set(String(loginRow.uid), { newUserId: -1, newCompanyId: -1 });
+      idMap.set(String(loginRow.uid), { newUserId: -1, newTenantId: -1 });
       report.usersCreated++;
       continue;
     }
@@ -142,20 +142,15 @@ async function main() {
       websiteUrl: userRow.website_url || null,
       apiKey: userRow.api_key || null,
     });
-    const company = await SmsCompany.create({
-      name: userRow.company_name || `${name}'s Company`,
-      ownerId: newUser.id,
-    });
-    await newUser.update({ companyId: company.id });
+    await newUser.update({ tenantId: newUser.id });
 
     const balance = ['dnd_bal', 'non_dnd_bal', 'trans_bal', 'prem_bal', 'voice_bal']
       .reduce((sum, key) => sum + (parseFloat(userRow[key]) || 0), 0);
     await SmsWallet.create({ userId: newUser.id, balance });
 
-    idMap.set(String(loginRow.uid), { newUserId: newUser.id, newCompanyId: company.id });
+    idMap.set(String(loginRow.uid), { newUserId: newUser.id, newTenantId: newUser.id });
     tempPasswords.push({ phone, name, role, tempPassword });
     report.usersCreated++;
-    report.companiesCreated++;
   }
 
   // Pass 2: child accounts (role=user under a reseller already migrated above).
@@ -170,7 +165,7 @@ async function main() {
 
     const existing = await SmsUser.findOne({ where: { phone } });
     if (existing) {
-      idMap.set(String(loginRow.uid), { newUserId: existing.id, newCompanyId: existing.companyId });
+      idMap.set(String(loginRow.uid), { newUserId: existing.id, newTenantId: existing.tenantId });
       report.usersSkipped.push({ oldUid: loginRow.uid, reason: 'phone already exists', phone });
       continue;
     }
@@ -179,8 +174,8 @@ async function main() {
     const tempPassword = genTempPassword();
 
     if (DRY_RUN) {
-      console.log(`[DRY RUN] would create child ${role}: ${name} (${phone}) under company ${parent.newCompanyId}`);
-      idMap.set(String(loginRow.uid), { newUserId: -1, newCompanyId: parent.newCompanyId });
+      console.log(`[DRY RUN] would create child ${role}: ${name} (${phone}) under tenant ${parent.newTenantId}`);
+      idMap.set(String(loginRow.uid), { newUserId: -1, newTenantId: parent.newTenantId });
       report.usersCreated++;
       continue;
     }
@@ -188,14 +183,14 @@ async function main() {
     const newUser = await SmsUser.create({
       name, phone, email: loginRow.email || userRow.email_id || null,
       password: tempPassword, role,
-      companyId: parent.newCompanyId,
+      tenantId: parent.newTenantId,
       parentId: parent.newUserId,
     });
     const balance = ['dnd_bal', 'non_dnd_bal', 'trans_bal', 'prem_bal', 'voice_bal']
       .reduce((sum, key) => sum + (parseFloat(userRow[key]) || 0), 0);
     await SmsWallet.create({ userId: newUser.id, balance });
 
-    idMap.set(String(loginRow.uid), { newUserId: newUser.id, newCompanyId: parent.newCompanyId });
+    idMap.set(String(loginRow.uid), { newUserId: newUser.id, newTenantId: parent.newTenantId });
     tempPasswords.push({ phone, name, role, tempPassword });
     report.usersCreated++;
   }
@@ -205,19 +200,19 @@ async function main() {
 
   // ---------- 2. Contacts + groups (from `phonebook`) ----------
   const [phonebookRows] = await oldConn.query('SELECT * FROM `phonebook`');
-  const groupCache = new Map(); // `${companyId}:${name}` -> groupId
+  const groupCache = new Map(); // `${tenantId}:${name}` -> groupId
 
   for (const row of phonebookRows) {
     const owner = idMap.get(String(row.usid)) || firstMigrated;
     if (!owner) continue;
     const groupName = row.gpname || 'Imported';
-    const cacheKey = `${owner.newCompanyId}:${groupName}`;
+    const cacheKey = `${owner.newTenantId}:${groupName}`;
 
     let groupId = groupCache.get(cacheKey);
     if (!groupId && !DRY_RUN) {
-      let group = await SmsContactGroup.findOne({ where: { companyId: owner.newCompanyId, name: groupName } });
+      let group = await SmsContactGroup.findOne({ where: { tenantId: owner.newTenantId, name: groupName } });
       if (!group) {
-        group = await SmsContactGroup.create({ companyId: owner.newCompanyId, createdBy: owner.newUserId, name: groupName });
+        group = await SmsContactGroup.create({ tenantId: owner.newTenantId, createdBy: owner.newUserId, name: groupName });
         report.groupsCreated++;
       }
       groupId = group.id;
@@ -227,9 +222,9 @@ async function main() {
     const numbers = String(row.nums || '').split(/[\n,;]+/).map(cleanPhone).filter(Boolean);
     for (const phone of numbers) {
       if (DRY_RUN) { report.contactsCreated++; continue; }
-      let contact = await SmsContact.findOne({ where: { companyId: owner.newCompanyId, phone } });
+      let contact = await SmsContact.findOne({ where: { tenantId: owner.newTenantId, phone } });
       if (!contact) {
-        contact = await SmsContact.create({ companyId: owner.newCompanyId, phone });
+        contact = await SmsContact.create({ tenantId: owner.newTenantId, phone });
         report.contactsCreated++;
       } else {
         report.contactsSkipped++;
@@ -249,7 +244,7 @@ async function main() {
     if (DRY_RUN) { report.templatesCreated++; continue; }
 
     await SmsTemplate.create({
-      companyId: owner.newCompanyId,
+      tenantId: owner.newTenantId,
       createdBy: owner.newUserId,
       name: row.temp_name || `Template ${row.sno}`,
       body: row.template,
@@ -268,7 +263,7 @@ async function main() {
       if (!phone) continue;
       if (DRY_RUN) { report.blocklistCreated++; continue; }
       const [entry, created] = await SmsBlocklist.findOrCreate({
-        where: { companyId: firstMigrated.newCompanyId, phone },
+        where: { tenantId: firstMigrated.newTenantId, phone },
         defaults: { reason: 'Migrated from old blocklist_num table' },
       });
       if (created) report.blocklistCreated++;

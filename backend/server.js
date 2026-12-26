@@ -24,7 +24,7 @@ const jwt = require('jsonwebtoken');
 const sessionManager = require('./whatsapp/sessionManager');
 
 // SMS and BulkMail models
-const { smsSequelize, SmsUser, SmsCompany } = require('./models/sms');
+const { smsSequelize, SmsUser } = require('./models/sms');
 const { bulkmailSequelize, BmUser, BmCompany } = require('./models/bulkmail');
 
 // Shared core database: Users, PortalAccess, Wallet, Transaction, DeductionRate
@@ -100,7 +100,6 @@ app.use('/api/whatsapp/reports', require('./routes/whatsappReports'));
 // SMS Routes
 app.use('/api/sms/auth', require('./routes/sms/auth'));
 app.use('/api/sms/users', require('./routes/sms/users'));
-app.use('/api/sms/companies', require('./routes/sms/companies'));
 app.use('/api/sms/routes', require('./routes/sms/routes'));
 app.use('/api/sms/sender-ids', require('./routes/sms/senderIds'));
 app.use('/api/sms/templates', require('./routes/sms/templates'));
@@ -219,16 +218,16 @@ const smsWalletService = require('./services/smsWalletService');
 app.get('/api/sms/stats', smsAuthenticate, async (req, res) => {
   try {
     const userId = req.user.id;
-    const companyId = req.user.companyId;
+    const tenantId = req.user.tenantId;
     const role = req.user.role;
 
-    const companyFilter = (role === 'super_admin' || role === 'reseller') ? { companyId } : { createdBy: userId };
-    const contactFilter = { companyId };
+    const tenantFilter = (role === 'super_admin' || role === 'reseller') ? { tenantId } : { createdBy: userId };
+    const contactFilter = { tenantId };
 
     const [campaigns, contacts, templates, wallet, msgStats] = await Promise.all([
-      SmsCampaign.count({ where: companyFilter }),
+      SmsCampaign.count({ where: tenantFilter }),
       SmsContact.count({ where: contactFilter }),
-      SmsTemplate.count({ where: { companyId } }),
+      SmsTemplate.count({ where: { tenantId } }),
       smsWalletService.getOrCreateWallet(userId),
       SmsCampaignMessage.findAll({
         attributes: [
@@ -471,8 +470,7 @@ const startServer = async () => {
         password: 'admin123', role: 'super_admin', portal: 'sms',
       });
       const smsAdmin = await SmsUser.create({ coreUserId: smsCoreUser.id });
-      const smsCompany = await SmsCompany.create({ name: 'Admin Company', ownerId: smsAdmin.id });
-      await smsAdmin.update({ companyId: smsCompany.id });
+      await smsAdmin.update({ tenantId: smsAdmin.id });
       console.log(`SMS default super admin created: ${DEFAULT_ADMIN_PHONE} / admin123`);
 
       const { coreUser: bmCoreUser } = await findOrCreateCoreUserForPortal({

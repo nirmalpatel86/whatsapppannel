@@ -2,7 +2,7 @@ const { Transaction, CoreUser } = require('../../models/core');
 const { SmsUser } = require('../../models/sms');
 const smsWalletService = require('../../services/smsWalletService');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../../utils/scopeHelper');
 
 exports.list = async (req, res) => {
   try {
@@ -12,8 +12,8 @@ exports.list = async (req, res) => {
 
     if (userId && req.user.role !== 'super_admin' && req.user.role !== 'user') {
       const targetUser = await SmsUser.findByPk(userId);
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!targetUser || !visibleCompanyIds.includes(targetUser.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!targetUser || !visibleTenantIds.includes(targetUser.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }

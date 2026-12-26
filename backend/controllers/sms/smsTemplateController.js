@@ -1,14 +1,14 @@
 const { SmsTemplate, SmsSenderId, SmsRoute, SmsUser } = require('../../models/sms');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../../utils/scopeHelper');
 
 exports.list = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.query.companyId || req.user.companyId)
-      : { [Op.in]: await getVisibleCompanyIds(SmsUser, req.user) };
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.query.tenantId || req.user.tenantId)
+      : { [Op.in]: await getVisibleTenantIds(SmsUser, req.user) };
 
-    const where = { companyId };
+    const where = { tenantId };
     if (req.query.templateType) where.templateType = req.query.templateType;
     if (req.query.status) where.status = req.query.status;
 
@@ -36,8 +36,8 @@ exports.get = async (req, res) => {
     });
     if (!template) return res.status(404).json({ error: 'Template not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(template.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(template.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -49,15 +49,15 @@ exports.get = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const { name, body, senderIdId, routeId, dltContentId, entityId, templateType, isUnicode } = req.body;
     if (!name || !body) return res.status(400).json({ error: 'Name and body are required' });
 
     const template = await SmsTemplate.create({
-      companyId,
+      tenantId,
       createdBy: req.user.id,
       name, body, senderIdId: senderIdId || null, routeId: routeId || null,
       dltContentId: dltContentId || null, entityId: entityId || null,
@@ -76,8 +76,8 @@ exports.update = async (req, res) => {
     const template = await SmsTemplate.findByPk(req.params.id);
     if (!template) return res.status(404).json({ error: 'Template not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(template.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(template.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -112,8 +112,8 @@ exports.remove = async (req, res) => {
     const template = await SmsTemplate.findByPk(req.params.id);
     if (!template) return res.status(404).json({ error: 'Template not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(template.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(template.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }

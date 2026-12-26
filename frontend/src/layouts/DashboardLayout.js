@@ -49,7 +49,6 @@ const getNavItems = (service) => {
       { to: '/sms/reports', icon: FiBarChart2, label: 'Reports' },
       { to: '/sms/users', icon: FiUsers, label: 'Users', roles: ['super_admin', 'admin', 'reseller'] },
       { to: '/portal-access', icon: FiUserCheck, label: 'Portal Access', roles: ['super_admin', 'admin', 'reseller'] },
-      { to: '/sms/companies', icon: FiBriefcase, label: 'Companies', roles: ['super_admin'] },
       { to: '/sms/recharge', icon: FiCreditCard, label: 'Recharge', roles: ['super_admin', 'admin', 'reseller'] },
       { to: '/sms/transactions', icon: FiList, label: 'Transactions' },
       { to: '/sms/api-keys', icon: FiKey, label: 'API Keys' },

@@ -7,7 +7,7 @@ const SmsBlocklist = smsSequelize.define('SmsBlocklist', {
     primaryKey: true,
     autoIncrement: true,
   },
-  companyId: {
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: false,
   },
@@ -23,7 +23,7 @@ const SmsBlocklist = smsSequelize.define('SmsBlocklist', {
   timestamps: true,
   tableName: 'sms_blocklist',
   indexes: [
-    { unique: true, fields: ['companyId', 'phone'] },
+    { unique: true, fields: ['tenantId', 'phone'] },
   ],
 });
 

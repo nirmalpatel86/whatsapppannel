@@ -1,14 +1,14 @@
-const { SmsSenderId, SmsCompany, SmsRoute, SmsUser } = require('../../models/sms');
+const { SmsSenderId, SmsRoute, SmsUser } = require('../../models/sms');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../../utils/scopeHelper');
 
 exports.list = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.query.companyId || req.user.companyId)
-      : { [Op.in]: await getVisibleCompanyIds(SmsUser, req.user) };
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.query.tenantId || req.user.tenantId)
+      : { [Op.in]: await getVisibleTenantIds(SmsUser, req.user) };
 
-    const where = { companyId };
+    const where = { tenantId };
     if (req.query.status) where.status = req.query.status;
 
     const senderIds = await SmsSenderId.findAll({
@@ -29,8 +29,8 @@ exports.get = async (req, res) => {
     });
     if (!senderId) return res.status(404).json({ error: 'Sender ID not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(senderId.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(senderId.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -42,16 +42,16 @@ exports.get = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const { senderId, routeId, entityId } = req.body;
     if (!senderId) return res.status(400).json({ error: 'Sender ID is required' });
     if (senderId.length > 11) return res.status(400).json({ error: 'Sender ID must be 11 characters or less' });
 
     const record = await SmsSenderId.create({
-      companyId, senderId, routeId: routeId || null, entityId: entityId || null,
+      tenantId, senderId, routeId: routeId || null, entityId: entityId || null,
       status: req.user.role === 'super_admin' ? 'approved' : 'pending',
     });
 
@@ -66,8 +66,8 @@ exports.update = async (req, res) => {
     const record = await SmsSenderId.findByPk(req.params.id);
     if (!record) return res.status(404).json({ error: 'Sender ID not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(record.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(record.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -91,8 +91,8 @@ exports.remove = async (req, res) => {
     const record = await SmsSenderId.findByPk(req.params.id);
     if (!record) return res.status(404).json({ error: 'Sender ID not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(record.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(record.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }

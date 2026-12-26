@@ -2,7 +2,7 @@ const { SmsUser } = require('../../models/sms');
 const { CoreUser } = require('../../models/core');
 const smsWalletService = require('../../services/smsWalletService');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../../utils/scopeHelper');
 const { batchLoadIdentities, mergeForResponse } = require('../../services/coreIdentity');
 
 const PORTAL = 'sms';
@@ -23,8 +23,8 @@ exports.getWallet = async (req, res) => {
     if (!targetUser) return res.status(404).json({ error: 'User not found' });
 
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(targetUser.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(targetUser.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -50,8 +50,8 @@ exports.recharge = async (req, res) => {
     if (!targetUser) return res.status(404).json({ error: 'User not found' });
 
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(targetUser.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(targetUser.tenantId)) {
         return res.status(403).json({ error: 'You can only recharge users in your own scope' });
       }
       if (req.user.role === 'reseller') {
@@ -84,10 +84,10 @@ exports.getRechargeableUsers = async (req, res) => {
       : (req.user.role === 'reseller' ? ['user'] : ['reseller', 'user']);
 
     if (req.user.role !== 'super_admin') {
-      where.companyId = { [Op.in]: await getVisibleCompanyIds(SmsUser, req.user) };
+      where.tenantId = { [Op.in]: await getVisibleTenantIds(SmsUser, req.user) };
     }
 
-    const rows = await SmsUser.findAll({ where, attributes: ['id', 'companyId', 'coreUserId'] });
+    const rows = await SmsUser.findAll({ where, attributes: ['id', 'tenantId', 'coreUserId'] });
     const identities = await batchLoadIdentities(rows.map((r) => r.coreUserId), PORTAL);
 
     const usersWithBalance = await Promise.all(

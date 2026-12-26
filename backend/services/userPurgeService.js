@@ -5,7 +5,7 @@ const {
   WhatsappApiKey, ConnectionLog, ImpersonationLog,
 } = require('../models');
 const {
-  smsSequelize, SmsUser, SmsCompany, SmsSenderId, SmsTemplate, SmsCampaign,
+  smsSequelize, SmsUser, SmsSenderId, SmsTemplate, SmsCampaign,
   SmsCampaignMessage, SmsContact, SmsContactGroup, SmsContactGroupMember,
   SmsApiKey, SmsBlocklist, SmsImpersonationLog,
 } = require('../models/sms');
@@ -20,8 +20,8 @@ const {
 
 // Roles that own their own isolated tenant space at creation (see userController.create) —
 // deleting one of these means deleting the whole tenant, since it's never shared.
-// WhatsApp uses tenantId (self-referential); SMS/BulkMail still use the older
-// companyId/Company system until their own phase of the tenant migration.
+// WhatsApp and SMS use tenantId (self-referential); BulkMail still uses the older
+// companyId/Company system until its own phase of the tenant migration.
 const OWNS_TENANT_ROLES = ['super_admin', 'admin', 'reseller'];
 
 async function idsOf(model, where, transaction) {
@@ -68,25 +68,24 @@ async function purgeWhatsappPortal(localUser, coreRole) {
 
 async function purgeSmsPortal(localUser, coreRole) {
   return smsSequelize.transaction(async (t) => {
-    if (OWNS_TENANT_ROLES.includes(coreRole) && localUser.companyId) {
-      const companyId = localUser.companyId;
-      const userIds = await idsOf(SmsUser, { companyId }, t);
-      const campaignIds = await idsOf(SmsCampaign, { companyId }, t);
-      const groupIds = await idsOf(SmsContactGroup, { companyId }, t);
+    if (OWNS_TENANT_ROLES.includes(coreRole) && localUser.tenantId) {
+      const tenantId = localUser.tenantId;
+      const userIds = await idsOf(SmsUser, { tenantId }, t);
+      const campaignIds = await idsOf(SmsCampaign, { tenantId }, t);
+      const groupIds = await idsOf(SmsContactGroup, { tenantId }, t);
 
       await SmsCampaignMessage.destroy({ where: { campaignId: campaignIds }, transaction: t });
       await SmsImpersonationLog.destroy({ where: { [Op.or]: [{ actorId: userIds }, { targetUserId: userIds }] }, transaction: t });
-      await SmsApiKey.destroy({ where: { companyId }, transaction: t });
-      await SmsCampaign.destroy({ where: { companyId }, transaction: t });
+      await SmsApiKey.destroy({ where: { tenantId }, transaction: t });
+      await SmsCampaign.destroy({ where: { tenantId }, transaction: t });
       await SmsContactGroupMember.destroy({ where: { groupId: groupIds }, transaction: t });
-      await SmsContact.destroy({ where: { companyId }, transaction: t });
-      await SmsContactGroup.destroy({ where: { companyId }, transaction: t });
-      await SmsTemplate.destroy({ where: { companyId }, transaction: t });
-      await SmsBlocklist.destroy({ where: { companyId }, transaction: t });
-      await SmsSenderId.destroy({ where: { companyId }, transaction: t });
-      await SmsCompany.destroy({ where: { id: companyId }, transaction: t });
+      await SmsContact.destroy({ where: { tenantId }, transaction: t });
+      await SmsContactGroup.destroy({ where: { tenantId }, transaction: t });
+      await SmsTemplate.destroy({ where: { tenantId }, transaction: t });
+      await SmsBlocklist.destroy({ where: { tenantId }, transaction: t });
+      await SmsSenderId.destroy({ where: { tenantId }, transaction: t });
       await SmsUser.destroy({ where: { id: userIds }, transaction: t });
-      return { scope: 'company', deletedUsers: userIds.length };
+      return { scope: 'tenant', deletedUsers: userIds.length };
     }
 
     const campaignIds = await idsOf(SmsCampaign, { createdBy: localUser.id }, t);

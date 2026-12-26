@@ -12,7 +12,7 @@ const SmsApiKey = smsSequelize.define('SmsApiKey', {
     type: DataTypes.INTEGER,
     allowNull: false,
   },
-  companyId: {
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: false,
   },

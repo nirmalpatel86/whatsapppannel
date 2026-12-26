@@ -31,7 +31,6 @@ import SmsRoutes from './pages/sms/SmsRoutes';
 import SmsContacts from './pages/sms/SmsContacts';
 import SmsGroups from './pages/sms/SmsGroups';
 import SmsUsers from './pages/sms/SmsUsers';
-import SmsCompanies from './pages/sms/SmsCompanies';
 import SmsRecharge from './pages/sms/SmsRecharge';
 import SmsTransactions from './pages/sms/SmsTransactions';
 import SmsApiKeys from './pages/sms/SmsApiKeys';
@@ -141,9 +140,6 @@ function App() {
             <Route path="sms/groups" element={<SmsGroups />} />
             <Route path="sms/users" element={
               <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><SmsUsers /></PrivateRoute>
-            } />
-            <Route path="sms/companies" element={
-              <PrivateRoute roles={['super_admin']}><SmsCompanies /></PrivateRoute>
             } />
             <Route path="sms/recharge" element={
               <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><SmsRecharge /></PrivateRoute>
