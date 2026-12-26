@@ -12,13 +12,11 @@ const { identityFields, mergeForResponse } = require('./coreIdentity');
  * @param {object} opts
  * @param {'whatsapp'|'sms'|'bulkmail'} opts.portal
  * @param {import('sequelize').Model} opts.LocalUserModel - e.g. User, SmsUser, BmUser
- * @param {import('sequelize').Model} [opts.LocalCompanyModel] - e.g. SmsCompany, BmCompany; omit for a portal
- *   already migrated to tenantId (see "Remove the Company concept everywhere" plan)
  * @param {object} opts.walletService - this portal's wallet service (getOrCreateWallet by local id)
  */
-function createPortalAuthController({ portal, LocalUserModel, LocalCompanyModel, walletService }) {
+function createPortalAuthController({ portal, LocalUserModel, walletService }) {
   const generateToken = (localUser, coreUser) => jwt.sign(
-    { id: localUser.id, role: coreUser.role, tenantId: localUser.tenantId, companyId: localUser.companyId, coreUserId: coreUser.id, service: portal },
+    { id: localUser.id, role: coreUser.role, tenantId: localUser.tenantId, coreUserId: coreUser.id, service: portal },
     process.env.JWT_SECRET,
     { expiresIn: process.env.JWT_EXPIRES_IN }
   );
@@ -38,7 +36,7 @@ function createPortalAuthController({ portal, LocalUserModel, LocalCompanyModel,
 
   const register = async (req, res) => {
     try {
-      const { name, phone, password, companyName } = req.body;
+      const { name, phone, password } = req.body;
 
       if (!phone || !password || !name) {
         return res.status(400).json({ error: 'Name, phone and password are required' });
@@ -59,15 +57,7 @@ function createPortalAuthController({ portal, LocalUserModel, LocalCompanyModel,
       });
 
       const localUser = await LocalUserModel.create({ coreUserId: coreUser.id });
-      if (LocalCompanyModel) {
-        const company = await LocalCompanyModel.create({
-          name: companyName || `${name}'s Company`,
-          ownerId: localUser.id,
-        });
-        await localUser.update({ companyId: company.id });
-      } else {
-        await localUser.update({ tenantId: localUser.id });
-      }
+      await localUser.update({ tenantId: localUser.id });
 
       const token = generateToken(localUser, coreUser);
       res.status(201).json({ token, user: await buildUserPayload(localUser, coreUser) });
@@ -98,7 +88,7 @@ function createPortalAuthController({ portal, LocalUserModel, LocalCompanyModel,
         return res.status(403).json({ error: access ? 'Account is deactivated' : `You don't have access to this portal yet. Ask an admin to grant it.` });
       }
 
-      const localUser = await provisionLocalProfile(coreUser, LocalUserModel, LocalCompanyModel);
+      const localUser = await provisionLocalProfile(coreUser, LocalUserModel);
 
       const token = generateToken(localUser, coreUser);
       res.json({ token, user: await buildUserPayload(localUser, coreUser) });

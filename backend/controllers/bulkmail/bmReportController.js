@@ -1,15 +1,15 @@
 const { BmCampaign, BmUser } = require('../../models/bulkmail');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../../utils/scopeHelper');
 
 exports.getReport = async (req, res) => {
   try {
     const { campaignId, startDate, endDate } = req.query;
-    const companyId = req.user.role === 'super_admin'
-      ? (req.query.companyId || req.user.companyId)
-      : { [Op.in]: await getVisibleCompanyIds(BmUser, req.user) };
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.query.tenantId || req.user.tenantId)
+      : { [Op.in]: await getVisibleTenantIds(BmUser, req.user) };
 
-    const where = { companyId };
+    const where = { tenantId };
     if (campaignId) where.id = campaignId;
     if (startDate || endDate) {
       where.createdAt = {};

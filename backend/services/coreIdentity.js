@@ -34,8 +34,8 @@ function mergeForAuth(localUser, identity) {
   return localUser;
 }
 
-// API responses: localUser.toJSON() (tenantId/companyId, portal-specific fields,
-// coreUserId) plus identity fields layered on top.
+// API responses: localUser.toJSON() (tenantId, portal-specific fields, coreUserId)
+// plus identity fields layered on top.
 function mergeForResponse(localUser, identity) {
   return { ...localUser.toJSON(), ...identity.fields };
 }

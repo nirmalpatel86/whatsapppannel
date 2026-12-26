@@ -25,7 +25,7 @@ const sessionManager = require('./whatsapp/sessionManager');
 
 // SMS and BulkMail models
 const { smsSequelize, SmsUser } = require('./models/sms');
-const { bulkmailSequelize, BmUser, BmCompany } = require('./models/bulkmail');
+const { bulkmailSequelize, BmUser } = require('./models/bulkmail');
 
 // Shared core database: Users, PortalAccess, Wallet, Transaction, DeductionRate
 const { coreSequelize, CoreUser } = require('./models/core');
@@ -115,7 +115,6 @@ app.use('/api/sms/dlr', require('./routes/sms/dlr'));
 // BulkMail Routes
 app.use('/api/bulkmail/auth', require('./routes/bulkmail/auth'));
 app.use('/api/bulkmail/users', require('./routes/bulkmail/users'));
-app.use('/api/bulkmail/companies', require('./routes/bulkmail/companies'));
 app.use('/api/bulkmail/smtp', require('./routes/bulkmail/smtp'));
 app.use('/api/bulkmail/senders', require('./routes/bulkmail/senders'));
 app.use('/api/bulkmail/sender-groups', require('./routes/bulkmail/senderGroups'));
@@ -269,17 +268,17 @@ const bmWalletService = require('./services/bmWalletService');
 app.get('/api/bulkmail/stats', bmAuthenticate, async (req, res) => {
   try {
     const userId = req.user.id;
-    const companyId = req.user.companyId;
+    const tenantId = req.user.tenantId;
     const role = req.user.role;
 
-    const companyFilter = (role === 'super_admin' || role === 'reseller') ? { companyId } : { createdBy: userId };
-    const contactFilter = { companyId };
+    const tenantFilter = (role === 'super_admin' || role === 'reseller') ? { tenantId } : { createdBy: userId };
+    const contactFilter = { tenantId };
 
     const [campaigns, contacts, templates, senders, wallet, emailStats] = await Promise.all([
-      BmCampaign.count({ where: companyFilter }),
+      BmCampaign.count({ where: tenantFilter }),
       BmContact.count({ where: contactFilter }),
-      BmTemplate.count({ where: { companyId } }),
-      BmSender.count({ where: { companyId } }),
+      BmTemplate.count({ where: { tenantId } }),
+      BmSender.count({ where: { tenantId } }),
       bmWalletService.getOrCreateWallet(userId),
       BmCampaignEmail.findAll({
         attributes: [
@@ -478,8 +477,7 @@ const startServer = async () => {
         password: 'admin123', role: 'super_admin', portal: 'bulkmail',
       });
       const bmAdmin = await BmUser.create({ coreUserId: bmCoreUser.id });
-      const bmCompany = await BmCompany.create({ name: 'Admin Company', ownerId: bmAdmin.id });
-      await bmAdmin.update({ companyId: bmCompany.id });
+      await bmAdmin.update({ tenantId: bmAdmin.id });
       console.log(`BulkMail default super admin created: ${DEFAULT_ADMIN_PHONE} / admin123`);
     }
 

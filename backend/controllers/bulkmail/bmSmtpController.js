@@ -1,7 +1,7 @@
 const { BmSmtp, BmUser, BmSmtpAssignment } = require('../../models/bulkmail');
 const nodemailer = require('nodemailer');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../../utils/scopeHelper');
 const { batchLoadIdentities, mergeForResponse } = require('../../services/coreIdentity');
 
 const PORTAL = 'bulkmail';
@@ -9,10 +9,10 @@ const CATEGORIES = ['api', 'quick', 'campaign'];
 
 exports.list = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.query.companyId || req.user.companyId)
-      : { [Op.in]: await getVisibleCompanyIds(BmUser, req.user) };
-    const servers = await BmSmtp.findAll({ where: { companyId } });
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.query.tenantId || req.user.tenantId)
+      : { [Op.in]: await getVisibleTenantIds(BmUser, req.user) };
+    const servers = await BmSmtp.findAll({ where: { tenantId } });
     res.json({ servers });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -24,8 +24,8 @@ exports.get = async (req, res) => {
     const server = await BmSmtp.findByPk(req.params.id);
     if (!server) return res.status(404).json({ error: 'SMTP server not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(server.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(server.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -37,9 +37,9 @@ exports.get = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const { name, host, port, username, password, secure, userId, type, maxPerHour } = req.body;
     if (!host || !username || !password) {
@@ -47,7 +47,7 @@ exports.create = async (req, res) => {
     }
 
     const server = await BmSmtp.create({
-      companyId, name: name || host, host, port: port || 587,
+      tenantId, name: name || host, host, port: port || 587,
       username, password, secure: secure || 'tls',
       userId: userId || null, type: type || 'general',
       maxPerHour: maxPerHour || 100,
@@ -63,8 +63,8 @@ exports.update = async (req, res) => {
     const server = await BmSmtp.findByPk(req.params.id);
     if (!server) return res.status(404).json({ error: 'SMTP server not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(server.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(server.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -93,8 +93,8 @@ exports.test = async (req, res) => {
     const server = await BmSmtp.findByPk(req.params.id);
     if (!server) return res.status(404).json({ error: 'SMTP server not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(server.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(server.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -119,8 +119,8 @@ exports.remove = async (req, res) => {
     const server = await BmSmtp.findByPk(req.params.id);
     if (!server) return res.status(404).json({ error: 'SMTP server not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(server.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(server.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -133,18 +133,18 @@ exports.remove = async (req, res) => {
 
 // Users and SMTP servers an admin/super_admin can grant to each other, plus each user's
 // current pool per send category (api/quick/campaign) and their per-hour send limit.
-// Scoped the same way as everywhere else: super_admin sees all companies, an admin/reseller
-// only sees their own company-tree (getVisibleCompanyIds), so sibling admins never see
+// Scoped the same way as everywhere else: super_admin sees all tenants, an admin/reseller
+// only sees their own tenant tree (getVisibleTenantIds), so sibling admins never see
 // each other's users, resellers or SMTP servers.
 exports.listAssignments = async (req, res) => {
   try {
-    const companyIds = req.user.role === 'super_admin' ? null : await getVisibleCompanyIds(BmUser, req.user);
+    const tenantIds = req.user.role === 'super_admin' ? null : await getVisibleTenantIds(BmUser, req.user);
 
     const userWhere = {};
-    if (companyIds) userWhere.companyId = { [Op.in]: companyIds };
+    if (tenantIds) userWhere.tenantId = { [Op.in]: tenantIds };
     const rows = await BmUser.findAll({
       where: userWhere,
-      attributes: ['id', 'companyId', 'perHrLimit', 'coreUserId'],
+      attributes: ['id', 'tenantId', 'perHrLimit', 'coreUserId'],
     });
     const identities = await batchLoadIdentities(rows.map((r) => r.coreUserId), PORTAL);
     const users = rows
@@ -155,7 +155,7 @@ exports.listAssignments = async (req, res) => {
       .filter((u) => u && ['reseller', 'user'].includes(u.role))
       .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 
-    const smtpWhere = companyIds ? { companyId: { [Op.in]: companyIds } } : {};
+    const smtpWhere = tenantIds ? { tenantId: { [Op.in]: tenantIds } } : {};
     const servers = await BmSmtp.findAll({
       where: smtpWhere,
       attributes: ['id', 'name', 'host', 'username', 'type', 'isActive'],
@@ -191,10 +191,10 @@ exports.updateAssignments = async (req, res) => {
     const user = await BmUser.findByPk(userId);
     if (!user) return res.status(404).json({ error: 'User not found' });
 
-    let visibleCompanyIds = null;
+    let visibleTenantIds = null;
     if (req.user.role !== 'super_admin') {
-      visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(user.companyId)) {
+      visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(user.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -203,7 +203,7 @@ exports.updateAssignments = async (req, res) => {
     const allSmtpIds = [...new Set([...api, ...quick, ...campaign].map((id) => Number(id)))];
     if (allSmtpIds.length) {
       const smtpWhere = { id: { [Op.in]: allSmtpIds } };
-      if (visibleCompanyIds) smtpWhere.companyId = { [Op.in]: visibleCompanyIds };
+      if (visibleTenantIds) smtpWhere.tenantId = { [Op.in]: visibleTenantIds };
       const validServers = await BmSmtp.findAll({ where: smtpWhere, attributes: ['id'] });
       if (validServers.length !== allSmtpIds.length) {
         return res.status(400).json({ error: 'One or more SMTP servers are not accessible' });

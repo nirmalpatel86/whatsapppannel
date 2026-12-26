@@ -1,14 +1,14 @@
 const { BmSenderGroup, BmSender, BmUser } = require('../../models/bulkmail');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../../utils/scopeHelper');
 
 exports.list = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.query.companyId || req.user.companyId)
-      : { [Op.in]: await getVisibleCompanyIds(BmUser, req.user) };
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.query.tenantId || req.user.tenantId)
+      : { [Op.in]: await getVisibleTenantIds(BmUser, req.user) };
     const groups = await BmSenderGroup.findAll({
-      where: { companyId },
+      where: { tenantId },
       include: [{ model: BmSender, attributes: ['id', 'name', 'email'] }],
     });
     res.json({ groups });
@@ -24,8 +24,8 @@ exports.get = async (req, res) => {
     });
     if (!group) return res.status(404).json({ error: 'Sender group not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(group.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(group.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -37,14 +37,14 @@ exports.get = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const { name } = req.body;
     if (!name) return res.status(400).json({ error: 'Name is required' });
 
-    const group = await BmSenderGroup.create({ companyId, name });
+    const group = await BmSenderGroup.create({ tenantId, name });
     res.status(201).json({ group });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -56,8 +56,8 @@ exports.update = async (req, res) => {
     const group = await BmSenderGroup.findByPk(req.params.id);
     if (!group) return res.status(404).json({ error: 'Sender group not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(group.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(group.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -74,8 +74,8 @@ exports.remove = async (req, res) => {
     const group = await BmSenderGroup.findByPk(req.params.id);
     if (!group) return res.status(404).json({ error: 'Sender group not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(group.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(group.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }

@@ -64,28 +64,14 @@ async function getUserPortals(coreUserId) {
  * person automatically) and switch-portal. Does NOT check PortalAccess — callers must have
  * already confirmed access before calling this.
  *
- * `LocalCompanyModel` is a transitional param: pass it for a portal not yet migrated off
- * the old Company table (creates one + sets companyId, old behavior); omit it (or pass
- * null/undefined) for a migrated portal, which instead makes the new local row its own
- * tenant (tenantId = its own id) — see the "Remove the Company concept everywhere" plan.
+ * The new local row becomes its own tenant (tenantId = its own id) — see the
+ * "Remove the Company concept everywhere" plan.
  */
-async function provisionLocalProfile(coreUser, LocalUserModel, LocalCompanyModel) {
-  let localUser = await LocalUserModel.findOne({
-    where: { coreUserId: coreUser.id },
-    ...(LocalCompanyModel ? { include: [{ model: LocalCompanyModel }] } : {}),
-  });
+async function provisionLocalProfile(coreUser, LocalUserModel) {
+  let localUser = await LocalUserModel.findOne({ where: { coreUserId: coreUser.id } });
   if (!localUser) {
     localUser = await LocalUserModel.create({ coreUserId: coreUser.id });
-    if (LocalCompanyModel) {
-      const company = await LocalCompanyModel.create({
-        name: `${coreUser.name}'s Company`,
-        ownerId: localUser.id,
-      });
-      await localUser.update({ companyId: company.id });
-      localUser = await LocalUserModel.findByPk(localUser.id, { include: [{ model: LocalCompanyModel }] });
-    } else {
-      await localUser.update({ tenantId: localUser.id });
-    }
+    await localUser.update({ tenantId: localUser.id });
   }
   return localUser;
 }

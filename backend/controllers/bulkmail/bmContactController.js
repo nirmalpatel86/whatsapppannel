@@ -1,16 +1,16 @@
 const { BmContact, BmContactGroup, BmUser } = require('../../models/bulkmail');
 const { Op } = require('sequelize');
 const { parse } = require('csv-parse/sync');
-const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../../utils/scopeHelper');
 
 exports.list = async (req, res) => {
   try {
     const { search, groupId, page = 1, limit = 50 } = req.query;
-    const companyId = req.user.role === 'super_admin'
-      ? (req.query.companyId || req.user.companyId)
-      : { [Op.in]: await getVisibleCompanyIds(BmUser, req.user) };
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.query.tenantId || req.user.tenantId)
+      : { [Op.in]: await getVisibleTenantIds(BmUser, req.user) };
 
-    const where = { companyId };
+    const where = { tenantId };
     if (groupId) where.groupId = groupId;
     if (search) {
       where[Op.or] = [
@@ -45,8 +45,8 @@ exports.get = async (req, res) => {
     });
     if (!contact) return res.status(404).json({ error: 'Contact not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(contact.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(contact.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -58,15 +58,15 @@ exports.get = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const { name, email, phone, groupId, companyName, profession, col1, col2, col3, col4, col5 } = req.body;
     if (!email) return res.status(400).json({ error: 'Email is required' });
 
     const contact = await BmContact.create({
-      companyId, groupId: groupId || null, name: name || email, email, phone,
+      tenantId, groupId: groupId || null, name: name || email, email, phone,
       companyName, profession, col1, col2, col3, col4, col5,
     });
 
@@ -85,8 +85,8 @@ exports.update = async (req, res) => {
     const contact = await BmContact.findByPk(req.params.id);
     if (!contact) return res.status(404).json({ error: 'Contact not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(contact.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(contact.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -117,9 +117,9 @@ exports.bulkImport = async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'CSV file is required' });
 
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const groupId = req.body.groupId || null;
 
@@ -143,7 +143,7 @@ exports.bulkImport = async (req, res) => {
         }
 
         await BmContact.create({
-          companyId, groupId,
+          tenantId, groupId,
           name: row['Name'] || row['name'] || email,
           email,
           phone: row['Phone'] || row['phone'] || null,
@@ -180,8 +180,8 @@ exports.remove = async (req, res) => {
     const contact = await BmContact.findByPk(req.params.id);
     if (!contact) return res.status(404).json({ error: 'Contact not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(contact.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(contact.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -201,12 +201,12 @@ exports.bulkDelete = async (req, res) => {
     const { ids } = req.body;
     if (!ids || !ids.length) return res.status(400).json({ error: 'No contact IDs provided' });
 
-    const companyFilter = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : { [Op.in]: await getVisibleCompanyIds(BmUser, req.user) };
+    const tenantFilter = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : { [Op.in]: await getVisibleTenantIds(BmUser, req.user) };
 
     const deleted = await BmContact.destroy({
-      where: { id: { [Op.in]: ids }, companyId: companyFilter },
+      where: { id: { [Op.in]: ids }, tenantId: tenantFilter },
     });
 
     res.json({ message: `${deleted} contacts deleted`, deleted });

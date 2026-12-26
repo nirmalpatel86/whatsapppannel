@@ -1,14 +1,14 @@
 const { BmApiKey, BmSender, BmUser } = require('../../models/bulkmail');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../../utils/scopeHelper');
 
 exports.list = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.query.companyId || req.user.companyId)
-      : { [Op.in]: await getVisibleCompanyIds(BmUser, req.user) };
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.query.tenantId || req.user.tenantId)
+      : { [Op.in]: await getVisibleTenantIds(BmUser, req.user) };
 
-    const where = { companyId };
+    const where = { tenantId };
     if (req.user.role === 'user') where.userId = req.user.id;
 
     const apiKeys = await BmApiKey.findAll({
@@ -28,8 +28,8 @@ exports.get = async (req, res) => {
     });
     if (!apiKey) return res.status(404).json({ error: 'API key not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(apiKey.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(apiKey.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -41,15 +41,15 @@ exports.get = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const { name, senderId } = req.body;
     if (!name) return res.status(400).json({ error: 'Name is required' });
 
     const apiKey = await BmApiKey.create({
-      userId: req.user.id, companyId, name,
+      userId: req.user.id, tenantId, name,
       senderId: senderId || null,
     });
     res.status(201).json({ apiKey });
@@ -63,8 +63,8 @@ exports.update = async (req, res) => {
     const apiKey = await BmApiKey.findByPk(req.params.id);
     if (!apiKey) return res.status(404).json({ error: 'API key not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(apiKey.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(apiKey.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -86,8 +86,8 @@ exports.remove = async (req, res) => {
     const apiKey = await BmApiKey.findByPk(req.params.id);
     if (!apiKey) return res.status(404).json({ error: 'API key not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(apiKey.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(apiKey.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }

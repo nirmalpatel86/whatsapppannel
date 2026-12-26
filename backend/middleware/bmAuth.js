@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const { BmUser, BmCompany } = require('../models/bulkmail');
+const { BmUser } = require('../models/bulkmail');
 const { loadIdentity, mergeForAuth } = require('../services/coreIdentity');
 
 const bmAuthenticate = async (req, res, next) => {
@@ -14,9 +14,7 @@ const bmAuthenticate = async (req, res, next) => {
     if (decoded.service !== 'bulkmail') {
       return res.status(401).json({ error: 'Invalid service token' });
     }
-    const user = await BmUser.findByPk(decoded.id, {
-      include: [{ model: BmCompany }],
-    });
+    const user = await BmUser.findByPk(decoded.id);
     if (!user) {
       return res.status(401).json({ error: 'Invalid or inactive user' });
     }
@@ -43,15 +41,15 @@ const bmAuthorize = (...roles) => {
   };
 };
 
-const bmCompanyAccess = async (req, res, next) => {
+const bmTenantAccess = async (req, res, next) => {
   if (req.user.role === 'super_admin') {
     return next();
   }
-  if (!req.user.companyId) {
-    return res.status(403).json({ error: 'No company assigned' });
+  if (!req.user.tenantId) {
+    return res.status(403).json({ error: 'No tenant assigned' });
   }
-  req.companyId = req.user.companyId;
+  req.tenantId = req.user.tenantId;
   next();
 };
 
-module.exports = { bmAuthenticate, bmAuthorize, bmCompanyAccess };
+module.exports = { bmAuthenticate, bmAuthorize, bmTenantAccess };

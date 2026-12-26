@@ -17,8 +17,8 @@ const BmUsers = () => {
   const [editUser, setEditUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ name: '', phone: '', email: '', password: '', role: 'user' });
-  const [editForm, setEditForm] = useState({ name: '', phone: '', email: '', role: 'user', perHrLimit: 100, password: '', companyId: '' });
-  const [filters, setFilters] = useState({ role: '', companyId: '', search: '' });
+  const [editForm, setEditForm] = useState({ name: '', phone: '', email: '', role: 'user', perHrLimit: 100, password: '', tenantId: '' });
+  const [filters, setFilters] = useState({ role: '', tenantId: '', search: '' });
 
   const fetchUsers = useCallback(async () => {
     try { const res = await api.get('/bulkmail/users'); setUsers(res.data.users || []); }
@@ -44,7 +44,7 @@ const BmUsers = () => {
 
   const openEdit = (u) => {
     setEditUser(u);
-    setEditForm({ name: u.name, phone: u.phone || '', email: u.email || '', role: u.role, perHrLimit: u.perHrLimit || 100, password: '', companyId: u.companyId || '' });
+    setEditForm({ name: u.name, phone: u.phone || '', email: u.email || '', role: u.role, perHrLimit: u.perHrLimit || 100, password: '', tenantId: u.tenantId || '' });
     setShowCreate(false);
   };
 
@@ -54,7 +54,7 @@ const BmUsers = () => {
     try {
       const data = { name: editForm.name, phone: editForm.phone, email: editForm.email, role: editForm.role, perHrLimit: parseInt(editForm.perHrLimit) || 100 };
       if (editForm.password) data.password = editForm.password;
-      if (editForm.role === 'user' && editForm.companyId) data.companyId = parseInt(editForm.companyId);
+      if (editForm.role === 'user' && editForm.tenantId) data.tenantId = parseInt(editForm.tenantId);
       await api.put(`/bulkmail/users/${editUser.id}`, data);
       alert.success('User updated'); setEditUser(null); fetchUsers();
     } catch (err) { alert.error(err.response?.data?.error || 'Failed to update'); }
@@ -74,10 +74,14 @@ const BmUsers = () => {
   const roleColors = { super_admin: '#7c3aed', admin: '#db2777', reseller: '#2563eb', user: '#059669' };
 
   const resellers = users.filter((u) => u.role === 'reseller');
+  const tenantName = (u) => {
+    if (u.role !== 'user') return '-';
+    return users.find((x) => x.id === u.tenantId)?.name || '-';
+  };
 
   const filteredUsers = users.filter((u) => {
     if (filters.role && u.role !== filters.role) return false;
-    if (filters.companyId && String(u.companyId) !== String(filters.companyId)) return false;
+    if (filters.tenantId && String(u.tenantId) !== String(filters.tenantId)) return false;
     if (filters.search) {
       const q = filters.search.toLowerCase();
       if (!(u.name || '').toLowerCase().includes(q) && !(u.phone || '').includes(q) && !(u.email || '').toLowerCase().includes(q)) return false;
@@ -112,15 +116,15 @@ const BmUsers = () => {
           <option value="super_admin">Super Admin</option>
         </select>
         {resellers.length > 0 && (
-          <select value={filters.companyId} onChange={e => setFilters({ ...filters, companyId: e.target.value })} style={{ ...styles.input, maxWidth: 220 }}>
+          <select value={filters.tenantId} onChange={e => setFilters({ ...filters, tenantId: e.target.value })} style={{ ...styles.input, maxWidth: 220 }}>
             <option value="">All Resellers</option>
             {resellers.map(r => (
-              <option key={r.id} value={r.companyId}>{r.name}</option>
+              <option key={r.id} value={r.tenantId}>{r.name}</option>
             ))}
           </select>
         )}
-        {(filters.role || filters.companyId || filters.search) && (
-          <button onClick={() => setFilters({ role: '', companyId: '', search: '' })} style={styles.secondaryBtn}>Clear Filters</button>
+        {(filters.role || filters.tenantId || filters.search) && (
+          <button onClick={() => setFilters({ role: '', tenantId: '', search: '' })} style={styles.secondaryBtn}>Clear Filters</button>
         )}
       </div>
 
@@ -166,10 +170,10 @@ const BmUsers = () => {
                 {['super_admin', 'admin'].includes(currentUser?.role) && editForm.role === 'user' && (
                   <div style={styles.field}>
                     <label style={styles.label}>Reseller</label>
-                    <select value={editForm.companyId} onChange={e => setEditForm({ ...editForm, companyId: e.target.value })} style={styles.input}>
-                      <option value={currentUser?.companyId || ''}>Direct (under me)</option>
+                    <select value={editForm.tenantId} onChange={e => setEditForm({ ...editForm, tenantId: e.target.value })} style={styles.input}>
+                      <option value={currentUser?.tenantId || ''}>Direct (under me)</option>
                       {resellers.map(r => (
-                        <option key={r.id} value={r.companyId}>{r.name}</option>
+                        <option key={r.id} value={r.tenantId}>{r.name}</option>
                       ))}
                     </select>
                   </div>
@@ -188,7 +192,7 @@ const BmUsers = () => {
 
       <div style={styles.tableWrapper}>
         <table style={styles.table}>
-          <thead><tr><th style={styles.th}>Name</th><th style={styles.th}>Phone</th><th style={styles.th}>Email</th><th style={styles.th}>Role</th><th style={styles.th}>Company</th><th style={styles.th}>Limit/hr</th><th style={styles.th}>Status</th><th style={styles.th}>Actions</th></tr></thead>
+          <thead><tr><th style={styles.th}>Name</th><th style={styles.th}>Phone</th><th style={styles.th}>Email</th><th style={styles.th}>Role</th><th style={styles.th}>Reseller</th><th style={styles.th}>Limit/hr</th><th style={styles.th}>Status</th><th style={styles.th}>Actions</th></tr></thead>
           <tbody>
             {filteredUsers.map(u => (
               <tr key={u.id} style={styles.tr}>
@@ -196,7 +200,7 @@ const BmUsers = () => {
                 <td style={{ ...styles.td, color: '#6b7280' }}>{u.phone || '-'}</td>
                 <td style={{ ...styles.td, color: '#6b7280' }}>{u.email || '-'}</td>
                 <td style={styles.td}><span style={{ padding: '3px 10px', borderRadius: 12, fontSize: 14, fontWeight: 600, background: (roleColors[u.role] || '#6b7280') + '15', color: roleColors[u.role] || '#6b7280' }}>{u.role?.replace('_', ' ')}</span></td>
-                <td style={{ ...styles.td, color: '#6b7280' }}>{u.BmCompany?.name || '-'}</td>
+                <td style={{ ...styles.td, color: '#6b7280' }}>{tenantName(u)}</td>
                 <td style={{ ...styles.td, color: '#6b7280', textAlign: 'center' }}>{u.perHrLimit || 100}</td>
                 <td style={styles.td}><span style={{ padding: '3px 10px', borderRadius: 12, fontSize: 14, fontWeight: 600, background: u.isActive ? '#22c55e20' : '#ef444420', color: u.isActive ? '#22c55e' : '#ef4444' }}>{u.isActive ? 'Active' : 'Inactive'}</span></td>
                 <td style={styles.td}>

@@ -50,7 +50,6 @@ import BmSmtpAssign from './pages/bulkmail/BmSmtpAssign';
 import BmContacts from './pages/bulkmail/BmContacts';
 import BmContactGroups from './pages/bulkmail/BmContactGroups';
 import BmUsers from './pages/bulkmail/BmUsers';
-import BmCompanies from './pages/bulkmail/BmCompanies';
 import BmRecharge from './pages/bulkmail/BmRecharge';
 import BmTransactions from './pages/bulkmail/BmTransactions';
 import BmPlans from './pages/bulkmail/BmPlans';
@@ -176,9 +175,6 @@ function App() {
             <Route path="bulkmail/contact-groups" element={<BmContactGroups />} />
             <Route path="bulkmail/users" element={
               <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><BmUsers /></PrivateRoute>
-            } />
-            <Route path="bulkmail/companies" element={
-              <PrivateRoute roles={['super_admin']}><BmCompanies /></PrivateRoute>
             } />
             <Route path="bulkmail/recharge" element={
               <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><BmRecharge /></PrivateRoute>

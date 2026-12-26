@@ -1,8 +1,7 @@
 const { CoreUser } = require('../models/core');
 
 /**
- * Computes which tenantIds (or, for a portal not yet migrated off the old Company
- * table, companyIds) a non-super_admin user is allowed to see.
+ * Computes which tenantIds a non-super_admin user is allowed to see.
  *
  * Every reseller/admin is their OWN dedicated tenant when created (tenantId ===
  * their own local id, see user controllers' `create`), so tenants are never shared
@@ -20,10 +19,10 @@ const { CoreUser } = require('../models/core');
  *
  * @param {import('sequelize').Model} LocalUserModel - e.g. User, SmsUser, BmUser
  * @param {{ coreUserId: number }} currentUser - merged req.user
- * @param {string} field - 'tenantId' (new) or 'companyId' (old, pre-migration portals)
  * @returns {Promise<number[]>} ids visible to currentUser (always includes their own)
  */
-async function getVisibleIds(LocalUserModel, currentUser, field) {
+async function getVisibleTenantIds(LocalUserModel, currentUser) {
+  const field = 'tenantId';
   const [localRows, coreRows] = await Promise.all([
     LocalUserModel.findAll({ attributes: [field, 'coreUserId'], raw: true }),
     CoreUser.findAll({ attributes: ['id', 'parentId'], raw: true }),
@@ -58,12 +57,4 @@ async function getVisibleIds(LocalUserModel, currentUser, field) {
   return [...ids];
 }
 
-// New portals (migrated off the Company table) use this.
-const getVisibleTenantIds = (LocalUserModel, currentUser) => getVisibleIds(LocalUserModel, currentUser, 'tenantId');
-
-// TODO: remove once every portal is migrated off companyId/Company (see the
-// "Remove the Company concept everywhere" plan) — kept only so SMS/BulkMail
-// controllers keep working until their own migration phase.
-const getVisibleCompanyIds = (LocalUserModel, currentUser) => getVisibleIds(LocalUserModel, currentUser, 'companyId');
-
-module.exports = { getVisibleTenantIds, getVisibleCompanyIds };
+module.exports = { getVisibleTenantIds };

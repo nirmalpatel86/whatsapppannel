@@ -12,7 +12,7 @@ const BmApiKey = bulkmailSequelize.define('BmApiKey', {
     type: DataTypes.INTEGER,
     allowNull: false,
   },
-  companyId: {
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: false,
   },

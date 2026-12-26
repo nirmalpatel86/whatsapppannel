@@ -24,7 +24,6 @@ const PORTALS = {
   }),
   bulkmail: () => ({
     LocalUserModel: require('../models/bulkmail').BmUser,
-    LocalCompanyModel: require('../models/bulkmail').BmCompany,
     walletService: require('../services/bmWalletService'),
     authController: require('./bulkmail/bmAuthController'),
   }),
@@ -63,11 +62,11 @@ exports.login = async (req, res) => {
     }
 
     const portal = PORTAL_PRIORITY.find((p) => portals.includes(p)) || portals[0];
-    const { LocalUserModel, LocalCompanyModel, authController } = PORTALS[portal]();
+    const { LocalUserModel, authController } = PORTALS[portal]();
 
     // portals is already filtered to PortalAccess.isActive === true (see getUserPortals),
     // so the chosen portal is confirmed active — no separate local isActive check needed.
-    const localUser = await provisionLocalProfile(coreUser, LocalUserModel, LocalCompanyModel);
+    const localUser = await provisionLocalProfile(coreUser, LocalUserModel);
 
     const token = authController.generateToken(localUser, coreUser);
     const user = await authController.buildUserPayload(localUser, coreUser);
@@ -100,10 +99,10 @@ exports.switchPortal = async (req, res) => {
       return res.status(403).json({ error: `You don't have access to this portal yet. Ask an admin to grant it.` });
     }
 
-    const { LocalUserModel, LocalCompanyModel, authController } = PORTALS[portal]();
+    const { LocalUserModel, authController } = PORTALS[portal]();
 
     // hasPortalAccess above already confirmed PortalAccess.isActive for this portal.
-    const localUser = await provisionLocalProfile(coreUser, LocalUserModel, LocalCompanyModel);
+    const localUser = await provisionLocalProfile(coreUser, LocalUserModel);
 
     const token = authController.generateToken(localUser, coreUser);
     const user = await authController.buildUserPayload(localUser, coreUser);

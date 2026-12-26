@@ -5,7 +5,7 @@ import api from '../services/api';
 import alert from '../utils/alert';
 import {
   FiHome, FiMessageSquare, FiUsers, FiSend, FiSmartphone,
-  FiLogOut, FiMenu, FiFileText, FiBriefcase, FiCreditCard, FiList,
+  FiLogOut, FiMenu, FiFileText, FiCreditCard, FiList,
   FiFolder, FiSearch, FiMail, FiSettings, FiKey, FiBarChart2,
   FiServer, FiHash, FiNavigation, FiGrid, FiUserCheck, FiCornerUpLeft,
   FiChevronDown, FiCheck, FiUser, FiShare2, FiBell, FiX, FiZap, FiRefreshCw
@@ -70,7 +70,6 @@ const getNavItems = (service) => {
       { to: '/bulkmail/reports', icon: FiBarChart2, label: 'Reports' },
       { to: '/bulkmail/users', icon: FiUsers, label: 'Users', roles: ['super_admin', 'admin', 'reseller'] },
       { to: '/portal-access', icon: FiUserCheck, label: 'Portal Access', roles: ['super_admin', 'admin', 'reseller'] },
-      { to: '/bulkmail/companies', icon: FiBriefcase, label: 'Companies', roles: ['super_admin'] },
       { to: '/bulkmail/recharge', icon: FiCreditCard, label: 'Recharge', roles: ['super_admin', 'admin', 'reseller'] },
       { to: '/bulkmail/transactions', icon: FiList, label: 'Transactions' },
       { to: '/bulkmail/plans', icon: FiSettings, label: 'Plans', roles: ['super_admin', 'admin'] },

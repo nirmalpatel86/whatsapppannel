@@ -2,7 +2,7 @@ const { BmCampaign, BmCampaignEmail, BmSender, BmSmtp, BmContact, BmContactGroup
 const nodemailer = require('nodemailer');
 const crypto = require('crypto');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../../utils/scopeHelper');
 const bmWalletService = require('../../services/bmWalletService');
 const { resolveSmtp } = require('../../services/bmSmtpResolver');
 
@@ -10,9 +10,9 @@ exports.list = async (req, res) => {
   try {
     const where = {};
     if (req.user.role === 'super_admin') {
-      where.companyId = req.query.companyId || req.user.companyId;
+      where.tenantId = req.query.tenantId || req.user.tenantId;
     } else if (req.user.role === 'admin' || req.user.role === 'reseller') {
-      where.companyId = { [Op.in]: await getVisibleCompanyIds(BmUser, req.user) };
+      where.tenantId = { [Op.in]: await getVisibleTenantIds(BmUser, req.user) };
     } else {
       where.createdBy = req.user.id;
     }
@@ -42,8 +42,8 @@ exports.get = async (req, res) => {
     });
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(campaign.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(campaign.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -55,9 +55,9 @@ exports.get = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const { name, contactGroupId, senderId, templateId, senderGroupId, subject, body, scheduledAt, campaignType } = req.body;
     if (!name) return res.status(400).json({ error: 'Campaign name is required' });
@@ -69,7 +69,7 @@ exports.create = async (req, res) => {
     }
 
     const campaign = await BmCampaign.create({
-      companyId, createdBy: req.user.id, name,
+      tenantId, createdBy: req.user.id, name,
       contactGroupId: contactGroupId || null,
       senderId: senderId || null,
       templateId: templateId || null,
@@ -90,7 +90,7 @@ exports.create = async (req, res) => {
 // Shared by quickSend/groupSend/roundRobinSend below: creates the BmCampaign row and
 // either leaves it 'scheduled' for the cron in server.js to pick up, or starts it right
 // away. Throws an Error with `.code = 'NO_BALANCE'` when an immediate send can't proceed.
-async function buildAndQueueSend({ companyId, createdBy, name, campaignType, senderId, senderGroupId, templateId, subject, body, groupIds, emails, scheduledAt }) {
+async function buildAndQueueSend({ tenantId, createdBy, name, campaignType, senderId, senderGroupId, templateId, subject, body, groupIds, emails, scheduledAt }) {
   const cleanGroupIds = [...new Set((groupIds || []).filter(Boolean).map(Number))];
   const cleanEmails = [...new Set((emails || []).map((e) => (e || '').trim()).filter(Boolean))];
   const [primaryGroupId, ...extraGroupIds] = cleanGroupIds;
@@ -105,7 +105,7 @@ async function buildAndQueueSend({ companyId, createdBy, name, campaignType, sen
   const isFutureSchedule = scheduledDate && scheduledDate.getTime() > Date.now();
 
   const campaign = await BmCampaign.create({
-    companyId, createdBy, name,
+    tenantId, createdBy, name,
     contactGroupId: primaryGroupId || null,
     extraGroupIds: extraGroupIds.length ? extraGroupIds : null,
     extraEmails: cleanEmails.length ? cleanEmails : null,
@@ -154,7 +154,7 @@ exports.quickSend = async (req, res) => {
     }
 
     const campaign = await buildAndQueueSend({
-      companyId: req.user.companyId, createdBy: req.user.id, name: `Quick Send: ${subject}`.slice(0, 255),
+      tenantId: req.user.tenantId, createdBy: req.user.id, name: `Quick Send: ${subject}`.slice(0, 255),
       campaignType: 'quick', senderId, templateId, subject, body, emails: cleanEmails, scheduledAt,
     });
     res.status(201).json({ message: campaign.status === 'scheduled' ? 'Email scheduled' : 'Email queued for sending', campaign });
@@ -174,7 +174,7 @@ exports.groupSend = async (req, res) => {
     }
 
     const campaign = await buildAndQueueSend({
-      companyId: req.user.companyId, createdBy: req.user.id, name: `Group Send: ${subject}`.slice(0, 255),
+      tenantId: req.user.tenantId, createdBy: req.user.id, name: `Group Send: ${subject}`.slice(0, 255),
       campaignType: 'group', senderId, templateId, subject, body, groupIds, emails, scheduledAt,
     });
     res.status(201).json({ message: campaign.status === 'scheduled' ? 'Email scheduled' : 'Email queued for sending', campaign });
@@ -194,7 +194,7 @@ exports.roundRobinSend = async (req, res) => {
     }
 
     const campaign = await buildAndQueueSend({
-      companyId: req.user.companyId, createdBy: req.user.id, name: `Round Robin: ${subject}`.slice(0, 255),
+      tenantId: req.user.tenantId, createdBy: req.user.id, name: `Round Robin: ${subject}`.slice(0, 255),
       campaignType: 'roundrobin', senderGroupId, templateId, subject, body, groupIds, emails, scheduledAt,
     });
     res.status(201).json({ message: campaign.status === 'scheduled' ? 'Email scheduled' : 'Email queued for sending', campaign });
@@ -209,8 +209,8 @@ exports.start = async (req, res) => {
     const campaign = await BmCampaign.findByPk(req.params.id);
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(campaign.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(campaign.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -236,8 +236,8 @@ exports.pause = async (req, res) => {
     const campaign = await BmCampaign.findByPk(req.params.id);
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(campaign.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(campaign.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -256,8 +256,8 @@ exports.stats = async (req, res) => {
     const campaign = await BmCampaign.findByPk(req.params.id);
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(campaign.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(campaign.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -325,8 +325,8 @@ exports.delete = async (req, res) => {
     const campaign = await BmCampaign.findByPk(req.params.id);
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(campaign.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(campaign.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
