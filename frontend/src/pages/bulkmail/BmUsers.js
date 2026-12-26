@@ -17,7 +17,8 @@ const BmUsers = () => {
   const [editUser, setEditUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ name: '', phone: '', email: '', password: '', role: 'user' });
-  const [editForm, setEditForm] = useState({ name: '', phone: '', email: '', role: 'user', perHrLimit: 100, password: '' });
+  const [editForm, setEditForm] = useState({ name: '', phone: '', email: '', role: 'user', perHrLimit: 100, password: '', companyId: '' });
+  const [filters, setFilters] = useState({ role: '', companyId: '', search: '' });
 
   const fetchUsers = useCallback(async () => {
     try { const res = await api.get('/bulkmail/users'); setUsers(res.data.users || []); }
@@ -43,7 +44,7 @@ const BmUsers = () => {
 
   const openEdit = (u) => {
     setEditUser(u);
-    setEditForm({ name: u.name, phone: u.phone || '', email: u.email || '', role: u.role, perHrLimit: u.perHrLimit || 100, password: '' });
+    setEditForm({ name: u.name, phone: u.phone || '', email: u.email || '', role: u.role, perHrLimit: u.perHrLimit || 100, password: '', companyId: u.companyId || '' });
     setShowCreate(false);
   };
 
@@ -53,6 +54,7 @@ const BmUsers = () => {
     try {
       const data = { name: editForm.name, phone: editForm.phone, email: editForm.email, role: editForm.role, perHrLimit: parseInt(editForm.perHrLimit) || 100 };
       if (editForm.password) data.password = editForm.password;
+      if (editForm.role === 'user' && editForm.companyId) data.companyId = parseInt(editForm.companyId);
       await api.put(`/bulkmail/users/${editUser.id}`, data);
       alert.success('User updated'); setEditUser(null); fetchUsers();
     } catch (err) { alert.error(err.response?.data?.error || 'Failed to update'); }
@@ -71,6 +73,18 @@ const BmUsers = () => {
 
   const roleColors = { super_admin: '#7c3aed', admin: '#db2777', reseller: '#2563eb', user: '#059669' };
 
+  const resellers = users.filter((u) => u.role === 'reseller');
+
+  const filteredUsers = users.filter((u) => {
+    if (filters.role && u.role !== filters.role) return false;
+    if (filters.companyId && String(u.companyId) !== String(filters.companyId)) return false;
+    if (filters.search) {
+      const q = filters.search.toLowerCase();
+      if (!(u.name || '').toLowerCase().includes(q) && !(u.phone || '').includes(q) && !(u.email || '').toLowerCase().includes(q)) return false;
+    }
+    return true;
+  });
+
   if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
@@ -78,9 +92,36 @@ const BmUsers = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Users</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{users.length} users</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{filteredUsers.length} of {users.length} users</p>
         </div>
         <button onClick={() => setShowCreate(true)} style={styles.primaryBtn}><FiPlus size={18} /> Add User</button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search name, phone or email"
+          style={{ ...styles.input, maxWidth: 260 }}
+        />
+        <select value={filters.role} onChange={e => setFilters({ ...filters, role: e.target.value })} style={{ ...styles.input, maxWidth: 180 }}>
+          <option value="">All Roles</option>
+          <option value="user">User</option>
+          <option value="reseller">Reseller</option>
+          <option value="admin">Admin</option>
+          <option value="super_admin">Super Admin</option>
+        </select>
+        {resellers.length > 0 && (
+          <select value={filters.companyId} onChange={e => setFilters({ ...filters, companyId: e.target.value })} style={{ ...styles.input, maxWidth: 220 }}>
+            <option value="">All Resellers</option>
+            {resellers.map(r => (
+              <option key={r.id} value={r.companyId}>{r.name}</option>
+            ))}
+          </select>
+        )}
+        {(filters.role || filters.companyId || filters.search) && (
+          <button onClick={() => setFilters({ role: '', companyId: '', search: '' })} style={styles.secondaryBtn}>Clear Filters</button>
+        )}
       </div>
 
       {showCreate && (
@@ -122,6 +163,17 @@ const BmUsers = () => {
                 {['super_admin', 'admin'].includes(currentUser?.role) && (
                   <div style={styles.field}><label style={styles.label}>Role</label><select value={editForm.role} onChange={e => setEditForm({ ...editForm, role: e.target.value })} style={styles.input}><option value="user">User</option><option value="reseller">Reseller</option><option value="admin">Admin</option><option value="super_admin">Super Admin</option></select></div>
                 )}
+                {['super_admin', 'admin'].includes(currentUser?.role) && editForm.role === 'user' && (
+                  <div style={styles.field}>
+                    <label style={styles.label}>Reseller</label>
+                    <select value={editForm.companyId} onChange={e => setEditForm({ ...editForm, companyId: e.target.value })} style={styles.input}>
+                      <option value={currentUser?.companyId || ''}>Direct (under me)</option>
+                      {resellers.map(r => (
+                        <option key={r.id} value={r.companyId}>{r.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <div style={styles.field}><label style={styles.label}>Per Hour Limit</label><input type="number" min="1" value={editForm.perHrLimit} onChange={e => setEditForm({ ...editForm, perHrLimit: e.target.value })} style={styles.input} /></div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 0 0', borderTop: '1px solid #f3f4f6', marginTop: 8 }}>
@@ -138,13 +190,13 @@ const BmUsers = () => {
         <table style={styles.table}>
           <thead><tr><th style={styles.th}>Name</th><th style={styles.th}>Phone</th><th style={styles.th}>Email</th><th style={styles.th}>Role</th><th style={styles.th}>Company</th><th style={styles.th}>Limit/hr</th><th style={styles.th}>Status</th><th style={styles.th}>Actions</th></tr></thead>
           <tbody>
-            {users.map(u => (
+            {filteredUsers.map(u => (
               <tr key={u.id} style={styles.tr}>
                 <td style={styles.td}><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><div style={styles.avatar}>{u.name?.[0]?.toUpperCase()}</div><span style={{ fontWeight: 500, color: '#111827' }}>{u.name}</span></div></td>
                 <td style={{ ...styles.td, color: '#6b7280' }}>{u.phone || '-'}</td>
                 <td style={{ ...styles.td, color: '#6b7280' }}>{u.email || '-'}</td>
                 <td style={styles.td}><span style={{ padding: '3px 10px', borderRadius: 12, fontSize: 14, fontWeight: 600, background: (roleColors[u.role] || '#6b7280') + '15', color: roleColors[u.role] || '#6b7280' }}>{u.role?.replace('_', ' ')}</span></td>
-                <td style={{ ...styles.td, color: '#6b7280' }}>{u.Company?.name || '-'}</td>
+                <td style={{ ...styles.td, color: '#6b7280' }}>{u.BmCompany?.name || '-'}</td>
                 <td style={{ ...styles.td, color: '#6b7280', textAlign: 'center' }}>{u.perHrLimit || 100}</td>
                 <td style={styles.td}><span style={{ padding: '3px 10px', borderRadius: 12, fontSize: 14, fontWeight: 600, background: u.isActive ? '#22c55e20' : '#ef444420', color: u.isActive ? '#22c55e' : '#ef4444' }}>{u.isActive ? 'Active' : 'Inactive'}</span></td>
                 <td style={styles.td}>
@@ -164,7 +216,7 @@ const BmUsers = () => {
             ))}
           </tbody>
         </table>
-        {users.length === 0 && !loading && (
+        {filteredUsers.length === 0 && !loading && (
           <div style={{ padding: 60, textAlign: 'center', color: '#9ca3af' }}><FiUsers size={36} style={{ opacity: 0.3, marginBottom: 8 }} /><p style={{ margin: 0, fontWeight: 500, color: '#6b7280' }}>No users found</p></div>
         )}
       </div>

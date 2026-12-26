@@ -81,8 +81,10 @@ exports.update = async (req, res) => {
   try {
     const user = await BmUser.findByPk(req.params.id);
     if (!user) return res.status(404).json({ error: 'User not found' });
+
+    let visibleCompanyIds = null;
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
+      visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
       if (!visibleCompanyIds.includes(user.companyId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
@@ -92,9 +94,22 @@ exports.update = async (req, res) => {
     if (!coreUser) return res.status(400).json({ error: 'This user has no linked core identity' });
 
     const canSetRole = ['super_admin', 'admin'].includes(req.user.role);
-    const { name, phone, email, isActive, role, password, maxUsers } = req.body;
+    const { name, phone, email, isActive, role, password, maxUsers, companyId } = req.body;
     if (phone && !PHONE_REGEX.test(phone)) {
       return res.status(400).json({ error: 'Mobile number must be exactly 12 digits (country code + number)' });
+    }
+
+    // Lets an admin move a plain user between resellers (or back under themselves) by
+    // reassigning which company they belong to — only within the admin's own visible
+    // company tree, never to a company outside it.
+    if (canSetRole && companyId !== undefined && companyId !== null && Number(companyId) !== user.companyId) {
+      const targetCompanyId = Number(companyId);
+      if (visibleCompanyIds && !visibleCompanyIds.includes(targetCompanyId)) {
+        return res.status(403).json({ error: 'You can only reassign to a reseller within your own hierarchy' });
+      }
+      const targetCompany = await BmCompany.findByPk(targetCompanyId);
+      if (!targetCompany) return res.status(400).json({ error: 'Target reseller/company not found' });
+      await user.update({ companyId: targetCompanyId });
     }
 
     await coreUser.update({

@@ -2,7 +2,9 @@ const { BmSmtp, BmUser, BmSmtpAssignment } = require('../../models/bulkmail');
 const nodemailer = require('nodemailer');
 const { Op } = require('sequelize');
 const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { batchLoadIdentities, mergeForResponse } = require('../../services/coreIdentity');
 
+const PORTAL = 'bulkmail';
 const CATEGORIES = ['api', 'quick', 'campaign'];
 
 exports.list = async (req, res) => {
@@ -138,13 +140,20 @@ exports.listAssignments = async (req, res) => {
   try {
     const companyIds = req.user.role === 'super_admin' ? null : await getVisibleCompanyIds(BmUser, req.user);
 
-    const userWhere = { role: { [Op.in]: ['reseller', 'user'] } };
+    const userWhere = {};
     if (companyIds) userWhere.companyId = { [Op.in]: companyIds };
-    const users = await BmUser.findAll({
+    const rows = await BmUser.findAll({
       where: userWhere,
-      attributes: ['id', 'name', 'phone', 'email', 'role', 'companyId', 'perHrLimit'],
-      order: [['name', 'ASC']],
+      attributes: ['id', 'companyId', 'perHrLimit', 'coreUserId'],
     });
+    const identities = await batchLoadIdentities(rows.map((r) => r.coreUserId), PORTAL);
+    const users = rows
+      .map((r) => {
+        const identity = identities.get(r.coreUserId);
+        return identity ? mergeForResponse(r, identity) : null;
+      })
+      .filter((u) => u && ['reseller', 'user'].includes(u.role))
+      .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 
     const smtpWhere = companyIds ? { companyId: { [Op.in]: companyIds } } : {};
     const servers = await BmSmtp.findAll({
@@ -165,7 +174,7 @@ exports.listAssignments = async (req, res) => {
     res.json({
       servers,
       users: users.map((u) => ({
-        ...u.toJSON(),
+        ...u,
         assignments: byUser[u.id] || { api: [], quick: [], campaign: [] },
       })),
     });
