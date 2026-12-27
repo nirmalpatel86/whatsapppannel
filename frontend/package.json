@@ -5,6 +5,7 @@
   "dependencies": {
     "axios": "^1.21.1",
     "cra-template-default": "0.0.5",
+    "quill": "^2.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hot-toast": "^2.6.1",

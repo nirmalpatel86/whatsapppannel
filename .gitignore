@@ -16,3 +16,6 @@ frontend/.git_disabled_cra_init/
 
 # Local pre-migration DB backup dumps (raw data, not source)
 /db_dumps_*/
+
+# Exported schema SQL + super-admin seed (contains a password hash) for live import — not source
+/db_schema_export/

@@ -13,13 +13,6 @@ const statusColors = {
   failed: { bg: '#fee2e2', color: '#991b1b' },
 };
 
-const connectionEventColors = {
-  connected: { bg: '#d1fae5', color: '#065f46' },
-  disconnected: { bg: '#fee2e2', color: '#991b1b' },
-  qr_pending: { bg: '#fef3c7', color: '#92400e' },
-  connecting: { bg: '#dbeafe', color: '#1d4ed8' },
-};
-
 const WhatsappReports = () => {
   const [usage, setUsage] = useState([]);
   const [accounts, setAccounts] = useState([]);
@@ -29,8 +22,6 @@ const WhatsappReports = () => {
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState({ whatsappAccountId: '', status: '', direction: '', search: '' });
-  const [connLogs, setConnLogs] = useState([]);
-  const [connAccountFilter, setConnAccountFilter] = useState('');
 
   const fetchUsage = useCallback(async () => {
     try {
@@ -63,18 +54,8 @@ const WhatsappReports = () => {
     finally { setLoading(false); }
   }, [filters]);
 
-  const fetchConnections = useCallback(async () => {
-    try {
-      const params = { limit: 30 };
-      if (connAccountFilter) params.whatsappAccountId = connAccountFilter;
-      const res = await api.get('/whatsapp/reports/connections', { params });
-      setConnLogs(res.data.logs || []);
-    } catch { alert.error('Failed to load connection report'); }
-  }, [connAccountFilter]);
-
   useEffect(() => { fetchUsage(); fetchAccounts(); }, [fetchUsage, fetchAccounts]);
   useEffect(() => { fetchDelivery(1); }, [fetchDelivery]);
-  useEffect(() => { fetchConnections(); }, [fetchConnections]);
 
   const summary = usage.reduce((acc, d) => ({
     total: acc.total + d.total,
@@ -133,48 +114,6 @@ const WhatsappReports = () => {
               ))}
               {usage.length === 0 && (
                 <tr><td colSpan={6} style={{ ...styles.td, textAlign: 'center', color: '#9ca3af', padding: 24 }}>No usage data yet</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div style={{ ...styles.card, marginBottom: 20 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
-          <h3 style={{ margin: 0, fontSize: 17, fontWeight: 600, color: '#111827' }}>Connection History</h3>
-          <select value={connAccountFilter} onChange={e => setConnAccountFilter(e.target.value)} style={styles.filterInput}>
-            <option value="">All Accounts</option>
-            {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        </div>
-        <div style={{ overflowX: 'auto' }}>
-          <table style={styles.table}>
-            <thead>
-              <tr>
-                <th style={styles.th}>Account</th>
-                <th style={styles.th}>Event</th>
-                <th style={styles.th}>Phone</th>
-                <th style={styles.th}>Time</th>
-              </tr>
-            </thead>
-            <tbody>
-              {connLogs.map(l => {
-                const cc = connectionEventColors[l.event] || connectionEventColors.connecting;
-                return (
-                  <tr key={l.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
-                    <td style={styles.td}>{l.WhatsappAccount?.name || '-'}</td>
-                    <td style={styles.td}>
-                      <span style={{ padding: '2px 10px', borderRadius: 12, fontSize: 13, fontWeight: 600, background: cc.bg, color: cc.color }}>
-                        {l.event.replace('_', ' ')}
-                      </span>
-                    </td>
-                    <td style={styles.td}>{l.phone || '-'}</td>
-                    <td style={{ ...styles.td, fontSize: 14, color: '#9ca3af' }}>{new Date(l.createdAt).toLocaleString('en-IN')}</td>
-                  </tr>
-                );
-              })}
-              {connLogs.length === 0 && (
-                <tr><td colSpan={4} style={{ ...styles.td, textAlign: 'center', color: '#9ca3af', padding: 24 }}>No connection history yet</td></tr>
               )}
             </tbody>
           </table>
