@@ -77,9 +77,9 @@ export const AuthProvider = ({ children }) => {
     return updatedUser;
   };
 
-  const register = async (name, phone, password, companyName, service = 'whatsapp') => {
+  const register = async (name, phone, password, service = 'whatsapp') => {
     const prefix = SERVICE_API_PREFIX[service];
-    const res = await api.post(`${prefix}/register`, { name, phone, password, companyName });
+    const res = await api.post(`${prefix}/register`, { name, phone, password });
     const { token, user: registeredUser } = res.data;
     activateSession(service, token, registeredUser);
     return registeredUser;

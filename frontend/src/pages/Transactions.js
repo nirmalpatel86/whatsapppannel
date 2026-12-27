@@ -3,6 +3,9 @@ import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import alert from '../utils/alert';
 import { FiArrowUpCircle, FiArrowDownCircle, FiFilter } from 'react-icons/fi';
+import Pagination from '../components/Pagination';
+
+const ACCENT = '#e8b931';
 
 const Transactions = () => {
   const { user } = useAuth();
@@ -28,7 +31,7 @@ const Transactions = () => {
 
       const url = viewUserId ? `/wallet/transactions/${viewUserId}` : '/wallet/transactions';
       const res = await api.get(url, { params });
-      setTransactions(res.data.transactions);
+      setTransactions(res.data.rows || []);
       setWallet(res.data.wallet);
       setTotalPages(res.data.totalPages);
       setTotal(res.data.total);
@@ -153,13 +156,7 @@ const Transactions = () => {
         )}
       </div>
 
-      {totalPages > 1 && (
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginTop: 16 }}>
-          <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} style={styles.pageBtn}>Prev</button>
-          <span style={{ padding: '8px 16px', color: '#6b7280', fontSize: 15 }}>Page {page} of {totalPages}</span>
-          <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages} style={styles.pageBtn}>Next</button>
-        </div>
-      )}
+      <Pagination page={page} totalPages={totalPages} total={total} limit={30} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };

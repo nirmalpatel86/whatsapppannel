@@ -5,7 +5,7 @@ import api from '../services/api';
 import alert from '../utils/alert';
 import {
   FiHome, FiMessageSquare, FiUsers, FiSend, FiSmartphone,
-  FiLogOut, FiMenu, FiFileText, FiBriefcase, FiCreditCard, FiList,
+  FiLogOut, FiMenu, FiFileText, FiCreditCard, FiList,
   FiFolder, FiSearch, FiMail, FiSettings, FiKey, FiBarChart2,
   FiServer, FiHash, FiNavigation, FiGrid, FiUserCheck, FiCornerUpLeft,
   FiChevronDown, FiCheck, FiUser, FiShare2, FiBell, FiX, FiZap, FiRefreshCw
@@ -49,7 +49,6 @@ const getNavItems = (service) => {
       { to: '/sms/reports', icon: FiBarChart2, label: 'Reports' },
       { to: '/sms/users', icon: FiUsers, label: 'Users', roles: ['super_admin', 'admin', 'reseller'] },
       { to: '/portal-access', icon: FiUserCheck, label: 'Portal Access', roles: ['super_admin', 'admin', 'reseller'] },
-      { to: '/sms/companies', icon: FiBriefcase, label: 'Companies', roles: ['super_admin'] },
       { to: '/sms/recharge', icon: FiCreditCard, label: 'Recharge', roles: ['super_admin', 'admin', 'reseller'] },
       { to: '/sms/transactions', icon: FiList, label: 'Transactions' },
       { to: '/sms/api-keys', icon: FiKey, label: 'API Keys' },
@@ -63,7 +62,7 @@ const getNavItems = (service) => {
       { to: '/bulkmail/send/round-robin', icon: FiRefreshCw, label: 'Round Robin' },
       { to: '/bulkmail/campaigns', icon: FiNavigation, label: 'Campaigns' },
       { to: '/bulkmail/templates', icon: FiFileText, label: 'Templates', roles: ['super_admin', 'admin', 'reseller', 'user'] },
-      { to: '/bulkmail/senders', icon: FiMail, label: 'Senders', roles: ['super_admin', 'admin', 'reseller'] },
+      { to: '/bulkmail/senders', icon: FiMail, label: 'Senders', roles: ['super_admin', 'admin', 'reseller', 'user'] },
       { to: '/bulkmail/smtp', icon: FiServer, label: 'SMTP Servers', roles: ['super_admin', 'admin'] },
       { to: '/bulkmail/smtp-assign', icon: FiShare2, label: 'SMTP Assign', roles: ['super_admin', 'admin'] },
       { to: '/bulkmail/contacts', icon: FiUsers, label: 'Contacts' },
@@ -71,7 +70,6 @@ const getNavItems = (service) => {
       { to: '/bulkmail/reports', icon: FiBarChart2, label: 'Reports' },
       { to: '/bulkmail/users', icon: FiUsers, label: 'Users', roles: ['super_admin', 'admin', 'reseller'] },
       { to: '/portal-access', icon: FiUserCheck, label: 'Portal Access', roles: ['super_admin', 'admin', 'reseller'] },
-      { to: '/bulkmail/companies', icon: FiBriefcase, label: 'Companies', roles: ['super_admin'] },
       { to: '/bulkmail/recharge', icon: FiCreditCard, label: 'Recharge', roles: ['super_admin', 'admin', 'reseller'] },
       { to: '/bulkmail/transactions', icon: FiList, label: 'Transactions' },
       { to: '/bulkmail/plans', icon: FiSettings, label: 'Plans', roles: ['super_admin', 'admin'] },
@@ -89,7 +87,6 @@ const getNavItems = (service) => {
     { to: '/templates', icon: FiFileText, label: 'Templates', roles: ['super_admin', 'admin', 'reseller', 'user'] },
     { to: '/users', icon: FiUsers, label: 'Users', roles: ['super_admin', 'admin', 'reseller'] },
     { to: '/portal-access', icon: FiUserCheck, label: 'Portal Access', roles: ['super_admin', 'admin', 'reseller'] },
-    { to: '/companies', icon: FiBriefcase, label: 'Companies', roles: ['super_admin'] },
     { to: '/recharge', icon: FiCreditCard, label: 'Recharge', roles: ['super_admin', 'admin', 'reseller'] },
     { to: '/transactions', icon: FiList, label: 'Transactions' },
     { to: '/reports', icon: FiBarChart2, label: 'Reports' },

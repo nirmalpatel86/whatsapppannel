@@ -1,20 +1,29 @@
 const { ContactGroup, ContactGroupMember, Contact, User } = require('../models');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../utils/scopeHelper');
+const { parsePagination, paginated } = require('../utils/pagination');
 
 exports.list = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.query.companyId || req.user.companyId)
-      : { [Op.in]: await getVisibleCompanyIds(User, req.user) };
+    const { search } = req.query;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.query.tenantId || req.user.tenantId)
+      : { [Op.in]: await getVisibleTenantIds(User, req.user) };
 
-    const groups = await ContactGroup.findAll({
-      where: { companyId },
+    const where = { tenantId };
+    if (search) where.name = { [Op.like]: `%${search}%` };
+
+    const pagination = parsePagination(req.query);
+    const { rows: groups, count } = await ContactGroup.findAndCountAll({
+      where,
       include: [{ model: Contact, attributes: ['id', 'name', 'phone'] }],
       order: [['createdAt', 'DESC']],
+      limit: pagination.limit,
+      offset: pagination.offset,
+      distinct: true,
     });
 
-    res.json({ groups: groups.map(g => ({ ...g.toJSON(), memberCount: g.Contacts?.length || 0 })) });
+    res.json(paginated(groups.map(g => ({ ...g.toJSON(), memberCount: g.Contacts?.length || 0 })), count, pagination));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -27,8 +36,8 @@ exports.get = async (req, res) => {
     });
     if (!group) return res.status(404).json({ error: 'Group not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(group.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(group.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -40,15 +49,15 @@ exports.get = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const { name, description, contactIds } = req.body;
     if (!name) return res.status(400).json({ error: 'Group name is required' });
 
     const group = await ContactGroup.create({
-      companyId,
+      tenantId,
       name,
       description: description || null,
       createdBy: req.user.id,
@@ -74,8 +83,8 @@ exports.update = async (req, res) => {
     const group = await ContactGroup.findByPk(req.params.id);
     if (!group) return res.status(404).json({ error: 'Group not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(group.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(group.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -97,8 +106,8 @@ exports.delete = async (req, res) => {
     const group = await ContactGroup.findByPk(req.params.id);
     if (!group) return res.status(404).json({ error: 'Group not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(group.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(group.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -116,8 +125,8 @@ exports.addMembers = async (req, res) => {
     const group = await ContactGroup.findByPk(req.params.id);
     if (!group) return res.status(404).json({ error: 'Group not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(group.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(group.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -145,8 +154,8 @@ exports.removeMembers = async (req, res) => {
     const group = await ContactGroup.findByPk(req.params.id);
     if (!group) return res.status(404).json({ error: 'Group not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(group.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(group.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -177,8 +186,8 @@ exports.getMembers = async (req, res) => {
     });
     if (!group) return res.status(404).json({ error: 'Group not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(group.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(group.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }

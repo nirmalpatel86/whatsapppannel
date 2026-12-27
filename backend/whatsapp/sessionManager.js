@@ -12,13 +12,13 @@ const setIO = (io) => {
   messageIngest.setIO(io);
 };
 
-const emitToCompany = messageIngest.emitToCompany;
+const emitToTenant = messageIngest.emitToTenant;
 
 const logConnectionEvent = async (account, event, phone) => {
   try {
     await ConnectionLog.create({
       whatsappAccountId: account.id,
-      companyId: account.companyId,
+      tenantId: account.tenantId,
       event,
       phone: phone || null,
     });
@@ -70,14 +70,14 @@ const createSession = async (accountId) => {
     if (qr) {
       await account.update({ status: 'qr_pending' });
       logConnectionEvent(account, 'qr_pending');
-      emitToCompany(account.companyId, 'qr', { accountId, qr });
+      emitToTenant(account.tenantId, 'qr', { accountId, qr });
     }
 
     if (connection === 'open') {
       const phone = sock.user?.id?.split(':')[0] || sock.user?.id?.split('@')[0];
       await account.update({ status: 'connected', phone });
       logConnectionEvent(account, 'connected', phone);
-      emitToCompany(account.companyId, 'connection_update', {
+      emitToTenant(account.tenantId, 'connection_update', {
         accountId,
         status: 'connected',
         phone,
@@ -89,7 +89,7 @@ const createSession = async (accountId) => {
       const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
       await account.update({ status: 'disconnected' });
       logConnectionEvent(account, 'disconnected', account.phone);
-      emitToCompany(account.companyId, 'connection_update', {
+      emitToTenant(account.tenantId, 'connection_update', {
         accountId,
         status: 'disconnected',
       });

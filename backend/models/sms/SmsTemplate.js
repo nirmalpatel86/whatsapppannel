@@ -7,7 +7,7 @@ const SmsTemplate = smsSequelize.define('SmsTemplate', {
     primaryKey: true,
     autoIncrement: true,
   },
-  companyId: {
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: false,
   },

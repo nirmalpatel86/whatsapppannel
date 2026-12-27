@@ -7,7 +7,7 @@ const BmImage = bulkmailSequelize.define('BmImage', {
     primaryKey: true,
     autoIncrement: true,
   },
-  companyId: {
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: false,
   },

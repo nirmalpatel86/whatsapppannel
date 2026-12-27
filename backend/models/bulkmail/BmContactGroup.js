@@ -7,7 +7,7 @@ const BmContactGroup = bulkmailSequelize.define('BmContactGroup', {
     primaryKey: true,
     autoIncrement: true,
   },
-  companyId: {
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: false,
   },

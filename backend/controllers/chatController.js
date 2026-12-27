@@ -4,7 +4,7 @@ const walletService = require('../services/walletService');
 const { Op } = require('sequelize');
 const path = require('path');
 const fs = require('fs');
-const { getVisibleCompanyIds } = require('../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../utils/scopeHelper');
 
 const getMediaType = (mimetype) => {
   if (mimetype.startsWith('image/')) return 'image';
@@ -28,9 +28,9 @@ exports.listChats = async (req, res) => {
     const where = {};
 
     if (req.user.role === 'super_admin') {
-      where.companyId = req.query.companyId || req.user.companyId;
+      where.tenantId = req.query.tenantId || req.user.tenantId;
     } else if (req.user.role === 'admin' || req.user.role === 'reseller') {
-      where.companyId = { [Op.in]: await getVisibleCompanyIds(User, req.user) };
+      where.tenantId = { [Op.in]: await getVisibleTenantIds(User, req.user) };
     } else {
       const userAccountIds = (await WhatsappAccount.findAll({ where: { createdBy: req.user.id }, attributes: ['id'], raw: true })).map(a => a.id);
       where.whatsappAccountId = { [Op.in]: userAccountIds };
@@ -71,8 +71,8 @@ exports.getMessages = async (req, res) => {
     if (!chat) return res.status(404).json({ error: 'Chat not found' });
 
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(chat.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(chat.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -109,8 +109,8 @@ exports.sendMessage = async (req, res) => {
     if (!chat) return res.status(404).json({ error: 'Chat not found' });
 
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(chat.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(chat.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -135,7 +135,7 @@ exports.sendMessage = async (req, res) => {
       chatId: chat.id,
       whatsappAccountId: chat.whatsappAccountId,
       contactId: chat.contactId,
-      companyId: chat.companyId,
+      tenantId: chat.tenantId,
       waMessageId: result.key.id,
       direction: 'outbound',
       type,
@@ -173,8 +173,8 @@ exports.sendNewMessage = async (req, res) => {
     if (!account) return res.status(404).json({ error: 'WhatsApp account not found' });
 
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(account.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(account.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -188,13 +188,13 @@ exports.sendNewMessage = async (req, res) => {
     }
 
     let [contact] = await Contact.findOrCreate({
-      where: { companyId: account.companyId, phone },
+      where: { tenantId: account.tenantId, phone },
       defaults: { name: phone },
     });
 
     let [chat] = await Chat.findOrCreate({
       where: { contactId: contact.id, whatsappAccountId },
-      defaults: { companyId: account.companyId },
+      defaults: { tenantId: account.tenantId },
     });
 
     const result = await sessionManager.sendMessage(whatsappAccountId, phone, {
@@ -207,7 +207,7 @@ exports.sendNewMessage = async (req, res) => {
       chatId: chat.id,
       whatsappAccountId,
       contactId: contact.id,
-      companyId: account.companyId,
+      tenantId: account.tenantId,
       waMessageId: result.key.id,
       direction: 'outbound',
       type,
@@ -244,8 +244,8 @@ exports.deleteMessage = async (req, res) => {
     if (!message) return res.status(404).json({ error: 'Message not found' });
 
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(message.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(message.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -291,8 +291,8 @@ exports.editMessage = async (req, res) => {
     if (!message) return res.status(404).json({ error: 'Message not found' });
 
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(message.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(message.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -331,8 +331,8 @@ exports.clearChat = async (req, res) => {
     if (!chat) return res.status(404).json({ error: 'Chat not found' });
 
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(chat.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(chat.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -365,8 +365,8 @@ exports.sendAttachment = async (req, res) => {
     });
     if (!chat) return res.status(404).json({ error: 'Chat not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(chat.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(chat.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -391,7 +391,7 @@ exports.sendAttachment = async (req, res) => {
       chatId: chat.id,
       whatsappAccountId: chat.whatsappAccountId,
       contactId: chat.contactId,
-      companyId: chat.companyId,
+      tenantId: chat.tenantId,
       waMessageId: result.key.id,
       direction: 'outbound',
       type: msgType,
@@ -423,8 +423,8 @@ exports.sendNewAttachment = async (req, res) => {
     const account = await WhatsappAccount.findByPk(whatsappAccountId);
     if (!account) return res.status(404).json({ error: 'WhatsApp account not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(account.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(account.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -435,13 +435,13 @@ exports.sendNewAttachment = async (req, res) => {
     }
 
     let [contact] = await Contact.findOrCreate({
-      where: { companyId: account.companyId, phone },
+      where: { tenantId: account.tenantId, phone },
       defaults: { name: phone },
     });
 
     let [chat] = await Chat.findOrCreate({
       where: { contactId: contact.id, whatsappAccountId: parseInt(whatsappAccountId) },
-      defaults: { companyId: account.companyId },
+      defaults: { tenantId: account.tenantId },
     });
 
     const msgType = getMediaType(file.mimetype);
@@ -459,7 +459,7 @@ exports.sendNewAttachment = async (req, res) => {
       chatId: chat.id,
       whatsappAccountId: parseInt(whatsappAccountId),
       contactId: contact.id,
-      companyId: account.companyId,
+      tenantId: account.tenantId,
       waMessageId: result.key.id,
       direction: 'outbound',
       type: msgType,

@@ -1,16 +1,16 @@
 const { Op } = require('sequelize');
 const {
-  sequelize, User, Company, WhatsappAccount, Contact, Chat, Message, Campaign,
+  sequelize, User, WhatsappAccount, Contact, Chat, Message, Campaign,
   MessageTemplate, ContactGroup, ContactGroupMember,
   WhatsappApiKey, ConnectionLog, ImpersonationLog,
 } = require('../models');
 const {
-  smsSequelize, SmsUser, SmsCompany, SmsSenderId, SmsTemplate, SmsCampaign,
+  smsSequelize, SmsUser, SmsSenderId, SmsTemplate, SmsCampaign,
   SmsCampaignMessage, SmsContact, SmsContactGroup, SmsContactGroupMember,
   SmsApiKey, SmsBlocklist, SmsImpersonationLog,
 } = require('../models/sms');
 const {
-  bulkmailSequelize, BmUser, BmCompany, BmSmtp, BmSmtpAssignment, BmSender,
+  bulkmailSequelize, BmUser, BmSmtp, BmSmtpAssignment, BmSender,
   BmSenderGroup, BmTemplate, BmCampaign, BmCampaignEmail, BmContactGroup,
   BmContact, BmApiKey, BmImage, BmImpersonationLog,
 } = require('../models/bulkmail');
@@ -18,9 +18,9 @@ const {
   coreSequelize, CoreUser, Wallet: CoreWallet, Transaction: CoreTransaction,
 } = require('../models/core');
 
-// Roles that get their own isolated company at creation (see userController.create) —
-// deleting one of these means deleting the whole company, since it's never shared.
-const OWNS_COMPANY_ROLES = ['super_admin', 'admin', 'reseller'];
+// Roles that own their own isolated tenant space at creation (see userController.create) —
+// deleting one of these means deleting the whole tenant, since it's never shared.
+const OWNS_TENANT_ROLES = ['super_admin', 'admin', 'reseller'];
 
 async function idsOf(model, where, transaction) {
   const rows = await model.findAll({ where, attributes: ['id'], transaction });
@@ -29,28 +29,25 @@ async function idsOf(model, where, transaction) {
 
 async function purgeWhatsappPortal(localUser, coreRole) {
   return sequelize.transaction(async (t) => {
-    if (OWNS_COMPANY_ROLES.includes(coreRole) && localUser.companyId) {
-      const companyId = localUser.companyId;
-      const userIds = await idsOf(User, { companyId }, t);
-      const accountIds = await idsOf(WhatsappAccount, { companyId }, t);
-      const groupIds = await idsOf(ContactGroup, { companyId }, t);
+    if (OWNS_TENANT_ROLES.includes(coreRole) && localUser.tenantId) {
+      const tenantId = localUser.tenantId;
+      const userIds = await idsOf(User, { tenantId }, t);
+      const accountIds = await idsOf(WhatsappAccount, { tenantId }, t);
+      const groupIds = await idsOf(ContactGroup, { tenantId }, t);
 
       await Message.destroy({ where: { whatsappAccountId: accountIds }, transaction: t });
-      await ConnectionLog.destroy({ where: { companyId }, transaction: t });
-      await Chat.destroy({ where: { companyId }, transaction: t });
+      await ConnectionLog.destroy({ where: { tenantId }, transaction: t });
+      await Chat.destroy({ where: { tenantId }, transaction: t });
       await ContactGroupMember.destroy({ where: { groupId: groupIds }, transaction: t });
-      await ContactGroup.destroy({ where: { companyId }, transaction: t });
-      await Contact.destroy({ where: { companyId }, transaction: t });
-      await WhatsappApiKey.destroy({ where: { companyId }, transaction: t });
-      await Campaign.destroy({ where: { companyId }, transaction: t });
-      await MessageTemplate.destroy({ where: { companyId }, transaction: t });
+      await ContactGroup.destroy({ where: { tenantId }, transaction: t });
+      await Contact.destroy({ where: { tenantId }, transaction: t });
+      await WhatsappApiKey.destroy({ where: { tenantId }, transaction: t });
+      await Campaign.destroy({ where: { tenantId }, transaction: t });
+      await MessageTemplate.destroy({ where: { tenantId }, transaction: t });
       await ImpersonationLog.destroy({ where: { [Op.or]: [{ actorId: userIds }, { targetUserId: userIds }] }, transaction: t });
-      await WhatsappAccount.destroy({ where: { companyId }, transaction: t });
-      // Company.ownerId is NOT NULL, so it can't be cleared first: delete the company
-      // (which drops the row holding that reference) before deleting its owner user.
-      await Company.destroy({ where: { id: companyId }, transaction: t });
+      await WhatsappAccount.destroy({ where: { tenantId }, transaction: t });
       await User.destroy({ where: { id: userIds }, transaction: t });
-      return { scope: 'company', deletedUsers: userIds.length, deletedAccounts: accountIds.length };
+      return { scope: 'tenant', deletedUsers: userIds.length, deletedAccounts: accountIds.length };
     }
 
     const accountIds = await idsOf(WhatsappAccount, { createdBy: localUser.id }, t);
@@ -69,25 +66,24 @@ async function purgeWhatsappPortal(localUser, coreRole) {
 
 async function purgeSmsPortal(localUser, coreRole) {
   return smsSequelize.transaction(async (t) => {
-    if (OWNS_COMPANY_ROLES.includes(coreRole) && localUser.companyId) {
-      const companyId = localUser.companyId;
-      const userIds = await idsOf(SmsUser, { companyId }, t);
-      const campaignIds = await idsOf(SmsCampaign, { companyId }, t);
-      const groupIds = await idsOf(SmsContactGroup, { companyId }, t);
+    if (OWNS_TENANT_ROLES.includes(coreRole) && localUser.tenantId) {
+      const tenantId = localUser.tenantId;
+      const userIds = await idsOf(SmsUser, { tenantId }, t);
+      const campaignIds = await idsOf(SmsCampaign, { tenantId }, t);
+      const groupIds = await idsOf(SmsContactGroup, { tenantId }, t);
 
       await SmsCampaignMessage.destroy({ where: { campaignId: campaignIds }, transaction: t });
       await SmsImpersonationLog.destroy({ where: { [Op.or]: [{ actorId: userIds }, { targetUserId: userIds }] }, transaction: t });
-      await SmsApiKey.destroy({ where: { companyId }, transaction: t });
-      await SmsCampaign.destroy({ where: { companyId }, transaction: t });
+      await SmsApiKey.destroy({ where: { tenantId }, transaction: t });
+      await SmsCampaign.destroy({ where: { tenantId }, transaction: t });
       await SmsContactGroupMember.destroy({ where: { groupId: groupIds }, transaction: t });
-      await SmsContact.destroy({ where: { companyId }, transaction: t });
-      await SmsContactGroup.destroy({ where: { companyId }, transaction: t });
-      await SmsTemplate.destroy({ where: { companyId }, transaction: t });
-      await SmsBlocklist.destroy({ where: { companyId }, transaction: t });
-      await SmsSenderId.destroy({ where: { companyId }, transaction: t });
-      await SmsCompany.destroy({ where: { id: companyId }, transaction: t });
+      await SmsContact.destroy({ where: { tenantId }, transaction: t });
+      await SmsContactGroup.destroy({ where: { tenantId }, transaction: t });
+      await SmsTemplate.destroy({ where: { tenantId }, transaction: t });
+      await SmsBlocklist.destroy({ where: { tenantId }, transaction: t });
+      await SmsSenderId.destroy({ where: { tenantId }, transaction: t });
       await SmsUser.destroy({ where: { id: userIds }, transaction: t });
-      return { scope: 'company', deletedUsers: userIds.length };
+      return { scope: 'tenant', deletedUsers: userIds.length };
     }
 
     const campaignIds = await idsOf(SmsCampaign, { createdBy: localUser.id }, t);
@@ -107,26 +103,25 @@ async function purgeSmsPortal(localUser, coreRole) {
 
 async function purgeBulkmailPortal(localUser, coreRole) {
   return bulkmailSequelize.transaction(async (t) => {
-    if (OWNS_COMPANY_ROLES.includes(coreRole) && localUser.companyId) {
-      const companyId = localUser.companyId;
-      const userIds = await idsOf(BmUser, { companyId }, t);
-      const campaignIds = await idsOf(BmCampaign, { companyId }, t);
+    if (OWNS_TENANT_ROLES.includes(coreRole) && localUser.tenantId) {
+      const tenantId = localUser.tenantId;
+      const userIds = await idsOf(BmUser, { tenantId }, t);
+      const campaignIds = await idsOf(BmCampaign, { tenantId }, t);
 
       await BmCampaignEmail.destroy({ where: { campaignId: campaignIds }, transaction: t });
       await BmImpersonationLog.destroy({ where: { [Op.or]: [{ actorId: userIds }, { targetUserId: userIds }] }, transaction: t });
       await BmSmtpAssignment.destroy({ where: { userId: userIds }, transaction: t });
-      await BmApiKey.destroy({ where: { companyId }, transaction: t });
-      await BmCampaign.destroy({ where: { companyId }, transaction: t });
-      await BmContact.destroy({ where: { companyId }, transaction: t });
-      await BmContactGroup.destroy({ where: { companyId }, transaction: t });
-      await BmTemplate.destroy({ where: { companyId }, transaction: t });
-      await BmSender.destroy({ where: { companyId }, transaction: t });
-      await BmSenderGroup.destroy({ where: { companyId }, transaction: t });
-      await BmSmtp.destroy({ where: { companyId }, transaction: t });
-      await BmImage.destroy({ where: { companyId }, transaction: t });
-      await BmCompany.destroy({ where: { id: companyId }, transaction: t });
+      await BmApiKey.destroy({ where: { tenantId }, transaction: t });
+      await BmCampaign.destroy({ where: { tenantId }, transaction: t });
+      await BmContact.destroy({ where: { tenantId }, transaction: t });
+      await BmContactGroup.destroy({ where: { tenantId }, transaction: t });
+      await BmTemplate.destroy({ where: { tenantId }, transaction: t });
+      await BmSender.destroy({ where: { tenantId }, transaction: t });
+      await BmSenderGroup.destroy({ where: { tenantId }, transaction: t });
+      await BmSmtp.destroy({ where: { tenantId }, transaction: t });
+      await BmImage.destroy({ where: { tenantId }, transaction: t });
       await BmUser.destroy({ where: { id: userIds }, transaction: t });
-      return { scope: 'company', deletedUsers: userIds.length };
+      return { scope: 'tenant', deletedUsers: userIds.length };
     }
 
     const campaignIds = await idsOf(BmCampaign, { createdBy: localUser.id }, t);

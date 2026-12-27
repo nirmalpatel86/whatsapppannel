@@ -1,19 +1,27 @@
 const { MessageTemplate, WhatsappAccount, User } = require('../models');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../utils/scopeHelper');
 const metaCloudProvider = require('../whatsapp/metaCloudProvider');
+const { parsePagination, paginated } = require('../utils/pagination');
 
 exports.list = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.query.companyId || req.user.companyId)
-      : { [Op.in]: await getVisibleCompanyIds(User, req.user) };
+    const { search } = req.query;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.query.tenantId || req.user.tenantId)
+      : { [Op.in]: await getVisibleTenantIds(User, req.user) };
 
-    const templates = await MessageTemplate.findAll({
-      where: { companyId },
+    const where = { tenantId };
+    if (search) where.name = { [Op.like]: `%${search}%` };
+
+    const pagination = parsePagination(req.query);
+    const { rows: templates, count } = await MessageTemplate.findAndCountAll({
+      where,
       order: [['createdAt', 'DESC']],
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
-    res.json({ templates });
+    res.json(paginated(templates, count, pagination));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -21,13 +29,13 @@ exports.list = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const { name, language, category, body, header, footer, buttons, whatsappAccountId } = req.body;
     const template = await MessageTemplate.create({
-      companyId,
+      tenantId,
       whatsappAccountId: whatsappAccountId || null,
       name,
       language: language || 'en',
@@ -48,8 +56,8 @@ exports.update = async (req, res) => {
     const template = await MessageTemplate.findByPk(req.params.id);
     if (!template) return res.status(404).json({ error: 'Template not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(template.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(template.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -65,8 +73,8 @@ exports.delete = async (req, res) => {
     const template = await MessageTemplate.findByPk(req.params.id);
     if (!template) return res.status(404).json({ error: 'Template not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(template.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(template.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -84,8 +92,8 @@ exports.submit = async (req, res) => {
     const template = await MessageTemplate.findByPk(req.params.id);
     if (!template) return res.status(404).json({ error: 'Template not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(template.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(template.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -126,8 +134,8 @@ exports.sync = async (req, res) => {
     const account = await WhatsappAccount.findByPk(whatsappAccountId);
     if (!account) return res.status(404).json({ error: 'Account not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(account.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(account.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }

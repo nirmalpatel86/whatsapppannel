@@ -1,39 +1,40 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import api from '../../services/api';
 import Swal from 'sweetalert2';
 import { FiPlus, FiX, FiEdit2, FiTrash2, FiFileText, FiCheck } from 'react-icons/fi';
 import { useAuth } from '../../context/AuthContext';
+import usePaginatedList from '../../hooks/usePaginatedList';
+import Pagination from '../../components/Pagination';
+
+const ACCENT = '#3B82F6';
 
 const SmsTemplates = () => {
   const { user: currentUser } = useAuth();
   const canModerate = ['super_admin', 'admin'].includes(currentUser?.role);
-  const [templates, setTemplates] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [editItem, setEditItem] = useState(null);
   const [senderIds, setSenderIds] = useState([]);
   const [routes, setRoutes] = useState([]);
   const [form, setForm] = useState({ name: '', body: '', senderIdId: '', routeId: '', dltContentId: '', entityId: '', templateType: 'transactional', isUnicode: false });
 
-  const fetchTemplates = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/sms/templates');
-      setTemplates(res.data.templates || []);
-    } catch (err) {
-      Swal.fire({ icon: 'error', title: 'Error', text: 'Failed to load templates', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false });
-    } finally {
-      setLoading(false);
-    }
+  const fetchTemplates = useCallback(async (params) => {
+    const res = await api.get('/sms/templates', { params });
+    return res.data;
   }, []);
 
-  useEffect(() => { fetchTemplates(); }, [fetchTemplates]);
+  const {
+    rows: templates, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchTemplates, { initialFilters: { search: '' } });
 
   const loadFormData = async () => {
     try {
-      const [sidRes, routeRes] = await Promise.all([api.get('/sms/sender-ids'), api.get('/sms/routes')]);
-      setSenderIds(sidRes.data.senderIds || []);
-      setRoutes(routeRes.data.routes || []);
+      const [sidRes, routeRes] = await Promise.all([
+        api.get('/sms/sender-ids', { params: { limit: 1000 } }),
+        api.get('/sms/routes', { params: { limit: 1000 } }),
+      ]);
+      setSenderIds(sidRes.data.rows || []);
+      setRoutes(routeRes.data.rows || []);
     } catch (err) {}
   };
 
@@ -66,7 +67,7 @@ const SmsTemplates = () => {
         Swal.fire({ icon: 'success', title: 'Created!', timer: 1200, showConfirmButton: false });
       }
       setShowCreate(false);
-      fetchTemplates();
+      reload();
     } catch (err) {
       Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || 'Failed to save' });
     }
@@ -78,7 +79,7 @@ const SmsTemplates = () => {
     try {
       await api.delete(`/sms/templates/${id}`);
       Swal.fire({ icon: 'success', title: 'Deleted', timer: 1200, showConfirmButton: false });
-      fetchTemplates();
+      reload();
     } catch (err) {
       Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || 'Failed to delete' });
     }
@@ -88,7 +89,7 @@ const SmsTemplates = () => {
     try {
       await api.put(`/sms/templates/${id}`, { status });
       Swal.fire({ icon: 'success', title: status === 'approved' ? 'Approved' : 'Rejected', timer: 1200, showConfirmButton: false });
-      fetchTemplates();
+      reload();
     } catch (err) {
       Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || 'Failed to update status' });
     }
@@ -101,9 +102,21 @@ const SmsTemplates = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>SMS Templates</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{templates.length} templates</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} templates</p>
         </div>
         <button onClick={openCreate} style={styles.primaryBtn}><FiPlus size={18} /> New Template</button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search templates..."
+          style={{ ...styles.input, maxWidth: 240 }}
+        />
+        {filters.search && (
+          <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>
+        )}
       </div>
 
       {showCreate && (
@@ -207,9 +220,11 @@ const SmsTemplates = () => {
       {templates.length === 0 && !loading && (
         <div style={{ padding: 60, textAlign: 'center', color: '#9ca3af' }}>
           <FiFileText size={36} style={{ opacity: 0.3, marginBottom: 8 }} />
-          <p style={{ margin: '0 0 4px', fontWeight: 500, color: '#6b7280' }}>No templates yet</p>
+          <p style={{ margin: '0 0 4px', fontWeight: 500, color: '#6b7280' }}>{filters.search ? 'No templates match this search.' : 'No templates yet'}</p>
         </div>
       )}
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };

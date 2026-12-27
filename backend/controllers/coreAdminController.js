@@ -1,19 +1,33 @@
 // Admin endpoints for the common identity: who can access which portal, and what rate
 // they're charged per portal. Recharge itself stays on the existing /api/wallet routes
 // (now core-backed) since those already work from any super_admin's point of view.
+const { Op } = require('sequelize');
 const { CoreUser, PortalAccess, DeductionRate, Wallet, AccessRequest } = require('../models/core');
 const { getVisibleCoreUserIds } = require('../utils/coreScopeHelper');
+const { parsePagination, paginated } = require('../utils/pagination');
 
 const PORTALS = ['whatsapp', 'sms', 'bulkmail'];
 
 exports.listUsers = async (req, res) => {
   try {
+    const { search } = req.query;
     const where = {};
     if (req.coreUser.role !== 'super_admin') {
       const visibleIds = await getVisibleCoreUserIds(req.coreUser);
       where.id = visibleIds;
     }
-    const users = await CoreUser.findAll({ where, order: [['name', 'ASC']] });
+    if (search) {
+      where[Op.or] = [
+        { name: { [Op.like]: `%${search}%` } },
+        { phone: { [Op.like]: `%${search}%` } },
+        { email: { [Op.like]: `%${search}%` } },
+      ];
+    }
+
+    const pagination = parsePagination(req.query);
+    const { rows: users, count } = await CoreUser.findAndCountAll({
+      where, order: [['name', 'ASC']], limit: pagination.limit, offset: pagination.offset,
+    });
 
     const result = await Promise.all(users.map(async (u) => {
       const [access, rates, wallet] = await Promise.all([
@@ -37,7 +51,7 @@ exports.listUsers = async (req, res) => {
       };
     }));
 
-    res.json({ users: result });
+    res.json(paginated(result, count, pagination));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

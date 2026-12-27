@@ -19,11 +19,11 @@ const SmsDashboard = () => {
         ]);
         setStats({
           balance: walletRes.data.wallet?.balance || 0,
-          campaigns: campaignsRes.data.campaigns?.length || 0,
+          campaigns: campaignsRes.data.rows?.length || 0,
           totalCampaigns: campaignsRes.data.total || 0,
           contacts: contactsRes.data.total || 0,
         });
-        setRecentCampaigns(campaignsRes.data.campaigns || []);
+        setRecentCampaigns(campaignsRes.data.rows || []);
       } catch (err) {
         console.error('Dashboard load error:', err);
       } finally {

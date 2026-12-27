@@ -19,7 +19,7 @@ const SmsImpersonationLog = smsSequelize.define('SmsImpersonationLog', {
     type: DataTypes.INTEGER,
     allowNull: false,
   },
-  companyId: {
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: true,
   },

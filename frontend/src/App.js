@@ -15,7 +15,6 @@ import Campaigns from './pages/Campaigns';
 import Templates from './pages/Templates';
 import Users from './pages/Users';
 import UserAccess from './pages/UserAccess';
-import Companies from './pages/Companies';
 import Recharge from './pages/Recharge';
 import Transactions from './pages/Transactions';
 import ContactGroups from './pages/ContactGroups';
@@ -32,7 +31,6 @@ import SmsRoutes from './pages/sms/SmsRoutes';
 import SmsContacts from './pages/sms/SmsContacts';
 import SmsGroups from './pages/sms/SmsGroups';
 import SmsUsers from './pages/sms/SmsUsers';
-import SmsCompanies from './pages/sms/SmsCompanies';
 import SmsRecharge from './pages/sms/SmsRecharge';
 import SmsTransactions from './pages/sms/SmsTransactions';
 import SmsApiKeys from './pages/sms/SmsApiKeys';
@@ -52,7 +50,6 @@ import BmSmtpAssign from './pages/bulkmail/BmSmtpAssign';
 import BmContacts from './pages/bulkmail/BmContacts';
 import BmContactGroups from './pages/bulkmail/BmContactGroups';
 import BmUsers from './pages/bulkmail/BmUsers';
-import BmCompanies from './pages/bulkmail/BmCompanies';
 import BmRecharge from './pages/bulkmail/BmRecharge';
 import BmTransactions from './pages/bulkmail/BmTransactions';
 import BmPlans from './pages/bulkmail/BmPlans';
@@ -118,9 +115,6 @@ function App() {
             <Route path="portal-access" element={
               <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><UserAccess /></PrivateRoute>
             } />
-            <Route path="companies" element={
-              <PrivateRoute roles={['super_admin']}><Companies /></PrivateRoute>
-            } />
             <Route path="recharge" element={
               <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><Recharge /></PrivateRoute>
             } />
@@ -146,9 +140,6 @@ function App() {
             <Route path="sms/users" element={
               <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><SmsUsers /></PrivateRoute>
             } />
-            <Route path="sms/companies" element={
-              <PrivateRoute roles={['super_admin']}><SmsCompanies /></PrivateRoute>
-            } />
             <Route path="sms/recharge" element={
               <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><SmsRecharge /></PrivateRoute>
             } />
@@ -172,7 +163,7 @@ function App() {
               <PrivateRoute roles={['super_admin', 'admin', 'reseller', 'user']}><BmTemplateForm /></PrivateRoute>
             } />
             <Route path="bulkmail/senders" element={
-              <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><BmSenders /></PrivateRoute>
+              <PrivateRoute roles={['super_admin', 'admin', 'reseller', 'user']}><BmSenders /></PrivateRoute>
             } />
             <Route path="bulkmail/smtp" element={
               <PrivateRoute roles={['super_admin', 'admin']}><BmSmtp /></PrivateRoute>
@@ -184,9 +175,6 @@ function App() {
             <Route path="bulkmail/contact-groups" element={<BmContactGroups />} />
             <Route path="bulkmail/users" element={
               <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><BmUsers /></PrivateRoute>
-            } />
-            <Route path="bulkmail/companies" element={
-              <PrivateRoute roles={['super_admin']}><BmCompanies /></PrivateRoute>
             } />
             <Route path="bulkmail/recharge" element={
               <PrivateRoute roles={['super_admin', 'admin', 'reseller']}><BmRecharge /></PrivateRoute>

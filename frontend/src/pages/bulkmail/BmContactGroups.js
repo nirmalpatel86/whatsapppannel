@@ -2,13 +2,13 @@ import { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
 import alert from '../../utils/alert';
 import { FiPlus, FiTrash2, FiUsers, FiUserPlus, FiChevronDown, FiChevronUp, FiSearch, FiX } from 'react-icons/fi';
+import usePaginatedList from '../../hooks/usePaginatedList';
+import Pagination from '../../components/Pagination';
 
 const ACCENT = '#3B82F6';
 
 const BmContactGroups = () => {
-  const [groups, setGroups] = useState([]);
   const [contacts, setContacts] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [expandedGroup, setExpandedGroup] = useState(null);
   const [groupMembers, setGroupMembers] = useState([]);
@@ -17,28 +17,31 @@ const BmContactGroups = () => {
   const [selectedContacts, setSelectedContacts] = useState([]);
   const [form, setForm] = useState({ name: '', description: '' });
 
-  const fetchData = useCallback(async () => {
-    try {
-      const [gRes, cRes] = await Promise.all([api.get('/bulkmail/contact-groups'), api.get('/bulkmail/contacts?limit=1000')]);
-      setGroups(gRes.data.groups || []);
-      setContacts(cRes.data.contacts || []);
-    } catch { alert.error('Failed to load data'); }
-    finally { setLoading(false); }
+  const fetchGroups = useCallback(async (params) => {
+    const res = await api.get('/bulkmail/contact-groups', { params });
+    return res.data;
   }, []);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  const {
+    rows: groups, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchGroups, { initialFilters: { search: '' } });
+
+  useEffect(() => {
+    api.get('/bulkmail/contacts?limit=1000').then((res) => setContacts(res.data.contacts || [])).catch(() => alert.error('Failed to load contacts'));
+  }, []);
 
   const createGroup = async () => {
     if (!form.name.trim()) { alert.error('Group name is required'); return; }
     try {
       await api.post('/bulkmail/contact-groups', { name: form.name, description: form.description, contactIds: selectedContacts });
-      alert.success('Group created'); setShowCreate(false); setForm({ name: '', description: '' }); setSelectedContacts([]); fetchData();
+      alert.success('Group created'); setShowCreate(false); setForm({ name: '', description: '' }); setSelectedContacts([]); reload();
     } catch (err) { alert.error(err.response?.data?.error || 'Failed to create group'); }
   };
 
   const deleteGroup = async (id) => {
     if (!window.confirm('Delete this group?')) return;
-    try { await api.delete(`/bulkmail/contact-groups/${id}`); alert.success('Deleted'); if (expandedGroup === id) setExpandedGroup(null); fetchData(); }
+    try { await api.delete(`/bulkmail/contact-groups/${id}`); alert.success('Deleted'); if (expandedGroup === id) setExpandedGroup(null); reload(); }
     catch { alert.error('Failed to delete'); }
   };
 
@@ -53,12 +56,12 @@ const BmContactGroups = () => {
     try {
       await api.post(`/bulkmail/contact-groups/${groupId}/members`, { contactIds: selectedContacts });
       alert.success('Members added'); setShowAddMembers(null); setSelectedContacts([]); setMemberSearch('');
-      const res = await api.get(`/bulkmail/contact-groups/${groupId}/members`); setGroupMembers(res.data.contacts || []); fetchData();
+      const res = await api.get(`/bulkmail/contact-groups/${groupId}/members`); setGroupMembers(res.data.contacts || []); reload();
     } catch { alert.error('Failed to add members'); }
   };
 
   const removeMember = async (groupId, contactId) => {
-    try { await api.delete(`/bulkmail/contact-groups/${groupId}/members`, { data: { contactIds: [contactId] } }); alert.success('Removed'); setGroupMembers(prev => prev.filter(c => c.id !== contactId)); fetchData(); }
+    try { await api.delete(`/bulkmail/contact-groups/${groupId}/members`, { data: { contactIds: [contactId] } }); alert.success('Removed'); setGroupMembers(prev => prev.filter(c => c.id !== contactId)); reload(); }
     catch { alert.error('Failed to remove'); }
   };
 
@@ -67,16 +70,24 @@ const BmContactGroups = () => {
   const existingIds = groupMembers.map(m => m.id);
   const availableContacts = filteredContacts.filter(c => !existingIds.includes(c.id));
 
-  if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
+  if (loading && groups.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
     <div style={{ padding: '24px 28px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Contact Groups</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{groups.length} groups</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} groups</p>
         </div>
         <button onClick={() => { setShowCreate(true); setSelectedContacts([]); }} style={styles.primaryBtn}><FiPlus size={18} /> New Group</button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <div style={styles.searchBox}>
+          <FiSearch size={15} color="#9ca3af" />
+          <input value={filters.search} onChange={e => setFilters({ ...filters, search: e.target.value })} placeholder="Search groups..." style={styles.searchInput} />
+          {filters.search && <button onClick={resetFilters} style={styles.clearIcon}><FiX size={14} /></button>}
+        </div>
       </div>
 
       {showCreate && (
@@ -168,19 +179,26 @@ const BmContactGroups = () => {
         ))}
       </div>
 
-      {groups.length === 0 && !showCreate && (
+      {total === 0 && !showCreate && (
         <div style={{ textAlign: 'center', padding: 60, color: '#9ca3af' }}>
           <FiUsers size={48} style={{ opacity: 0.3, marginBottom: 12 }} />
           <h3 style={{ color: '#6b7280', margin: '0 0 8px' }}>No groups yet</h3>
-          <p style={{ margin: 0, fontSize: 16 }}>Create a group to organize contacts for email campaigns.</p>
+          <p style={{ margin: 0, fontSize: 16 }}>
+            {filters.search ? 'No groups match this search.' : 'Create a group to organize contacts for email campaigns.'}
+          </p>
         </div>
       )}
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };
 
 const styles = {
   primaryBtn: { display: 'flex', alignItems: 'center', gap: 6, padding: '10px 20px', background: ACCENT, color: '#ffffff', border: 'none', borderRadius: 10, fontWeight: 600, cursor: 'pointer', fontSize: 16, boxShadow: '0 2px 8px rgba(59,130,246,0.25)' },
+  searchBox: { display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px', background: 'white', borderRadius: 10, border: '1px solid #e5e7eb' },
+  searchInput: { border: 'none', outline: 'none', fontSize: 15, width: 200, color: '#111827' },
+  clearIcon: { background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af', padding: 2 },
   secondaryBtn: { padding: '10px 20px', background: '#f3f4f6', color: '#374151', border: 'none', borderRadius: 10, cursor: 'pointer', fontSize: 16 },
   card: { background: 'white', borderRadius: 14, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)', border: '1px solid #e5e7eb' },
   label: { display: 'block', marginBottom: 6, fontWeight: 500, color: '#374151', fontSize: 15 },

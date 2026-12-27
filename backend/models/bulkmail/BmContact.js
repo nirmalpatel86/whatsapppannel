@@ -7,7 +7,7 @@ const BmContact = bulkmailSequelize.define('BmContact', {
     primaryKey: true,
     autoIncrement: true,
   },
-  companyId: {
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: false,
   },
@@ -52,7 +52,7 @@ const BmContact = bulkmailSequelize.define('BmContact', {
   timestamps: true,
   tableName: 'bm_contacts',
   indexes: [
-    { fields: ['companyId', 'email'] },
+    { fields: ['tenantId', 'email'] },
     { fields: ['groupId'] },
   ],
 });

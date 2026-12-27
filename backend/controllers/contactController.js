@@ -1,7 +1,7 @@
 const { Contact, Chat, Message, WhatsappAccount, User } = require('../models');
 const { Op } = require('sequelize');
 const { parse } = require('csv-parse/sync');
-const { getVisibleCompanyIds } = require('../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../utils/scopeHelper');
 
 exports.list = async (req, res) => {
   try {
@@ -9,9 +9,9 @@ exports.list = async (req, res) => {
     const where = {};
 
     if (req.user.role === 'super_admin') {
-      where.companyId = req.query.companyId || req.user.companyId;
+      where.tenantId = req.query.tenantId || req.user.tenantId;
     } else if (req.user.role === 'admin' || req.user.role === 'reseller') {
-      where.companyId = { [Op.in]: await getVisibleCompanyIds(User, req.user) };
+      where.tenantId = { [Op.in]: await getVisibleTenantIds(User, req.user) };
     } else {
       const userAccountIds = (await WhatsappAccount.findAll({ where: { createdBy: req.user.id }, attributes: ['id'], raw: true })).map(a => a.id);
       const contactIds = (await Chat.findAll({ where: { whatsappAccountId: { [Op.in]: userAccountIds } }, attributes: ['contactId'], raw: true, group: ['contactId'] })).map(c => c.contactId);
@@ -51,8 +51,8 @@ exports.get = async (req, res) => {
     });
     if (!contact) return res.status(404).json({ error: 'Contact not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(contact.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(contact.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -64,20 +64,20 @@ exports.get = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const { firstName, lastName, phone, alternateMobile, email, profession, contactType, dateOfBirth, anniversary, state, city, address } = req.body;
     if (!phone) return res.status(400).json({ error: 'Phone number is required' });
 
     const name = [firstName, lastName].filter(Boolean).join(' ') || req.body.name || phone;
 
-    const existing = await Contact.findOne({ where: { companyId, phone } });
+    const existing = await Contact.findOne({ where: { tenantId, phone } });
     if (existing) return res.status(409).json({ error: 'Contact with this phone already exists', contact: existing });
 
     const contact = await Contact.create({
-      companyId, phone, name, firstName, lastName, alternateMobile, email,
+      tenantId, phone, name, firstName, lastName, alternateMobile, email,
       profession, contactType, dateOfBirth: dateOfBirth || null, anniversary: anniversary || null,
       state, city, address,
     });
@@ -93,8 +93,8 @@ exports.update = async (req, res) => {
     const contact = await Contact.findByPk(req.params.id);
     if (!contact) return res.status(404).json({ error: 'Contact not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(contact.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(contact.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -125,9 +125,9 @@ exports.bulkImport = async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'CSV file is required' });
 
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const csvContent = req.file.buffer.toString('utf-8');
     const records = parse(csvContent, {
@@ -151,7 +151,7 @@ exports.bulkImport = async (req, res) => {
           continue;
         }
 
-        const existing = await Contact.findOne({ where: { companyId, phone } });
+        const existing = await Contact.findOne({ where: { tenantId, phone } });
         if (existing) {
           results.errors.push({ row: i + 2, reason: `Phone ${phone} already exists` });
           results.skipped++;
@@ -163,7 +163,7 @@ exports.bulkImport = async (req, res) => {
         const name = [firstName, lastName].filter(Boolean).join(' ') || phone;
 
         await Contact.create({
-          companyId, phone, name, firstName, lastName,
+          tenantId, phone, name, firstName, lastName,
           alternateMobile: row['Alternate Mobile'] || row['alternateMobile'] || null,
           email: row['Email'] || row['email'] || null,
           profession: row['Profession'] || row['profession'] || null,
@@ -196,8 +196,8 @@ exports.remove = async (req, res) => {
     const contact = await Contact.findByPk(req.params.id);
     if (!contact) return res.status(404).json({ error: 'Contact not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(contact.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(contact.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -213,12 +213,12 @@ exports.bulkDelete = async (req, res) => {
     const { ids } = req.body;
     if (!ids || !ids.length) return res.status(400).json({ error: 'No contact IDs provided' });
 
-    const companyFilter = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : { [Op.in]: await getVisibleCompanyIds(User, req.user) };
+    const tenantFilter = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : { [Op.in]: await getVisibleTenantIds(User, req.user) };
 
     const deleted = await Contact.destroy({
-      where: { id: { [Op.in]: ids }, companyId: companyFilter },
+      where: { id: { [Op.in]: ids }, tenantId: tenantFilter },
     });
 
     res.json({ message: `${deleted} contacts deleted`, deleted });

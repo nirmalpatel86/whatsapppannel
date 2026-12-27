@@ -7,7 +7,7 @@ const Contact = sequelize.define('Contact', {
     primaryKey: true,
     autoIncrement: true,
   },
-  companyId: {
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: false,
   },
@@ -94,7 +94,7 @@ const Contact = sequelize.define('Contact', {
   timestamps: true,
   tableName: 'contacts',
   indexes: [
-    { unique: true, fields: ['companyId', 'phone'] },
+    { unique: true, fields: ['tenantId', 'phone'] },
   ],
 });
 

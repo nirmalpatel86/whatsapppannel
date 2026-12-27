@@ -2,8 +2,9 @@ const { User } = require('../models');
 const { Transaction, CoreUser } = require('../models/core');
 const walletService = require('../services/walletService');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../utils/scopeHelper');
 const { batchLoadIdentities, mergeForResponse } = require('../services/coreIdentity');
+const { parsePagination, paginated } = require('../utils/pagination');
 
 const PORTAL = 'whatsapp';
 
@@ -23,8 +24,8 @@ exports.getWallet = async (req, res) => {
     if (!targetUser) return res.status(404).json({ error: 'User not found' });
 
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(targetUser.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(targetUser.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -51,8 +52,8 @@ exports.recharge = async (req, res) => {
 
     // Super admin can recharge anyone; admin/reseller only within their own visible scope
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(targetUser.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(targetUser.tenantId)) {
         return res.status(403).json({ error: 'You can only recharge users in your own scope' });
       }
       if (req.user.role === 'reseller') {
@@ -80,15 +81,15 @@ exports.recharge = async (req, res) => {
 exports.getTransactions = async (req, res) => {
   try {
     const { userId } = req.params;
-    const { page = 1, limit = 50, type, startDate, endDate } = req.query;
+    const { type, startDate, endDate } = req.query;
 
     // Determine target user
     let targetUserId = userId || req.user.id;
 
     if (userId && req.user.role !== 'super_admin' && req.user.role !== 'user') {
       const targetUser = await User.findByPk(userId);
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!targetUser || !visibleCompanyIds.includes(targetUser.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!targetUser || !visibleTenantIds.includes(targetUser.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -107,23 +108,18 @@ exports.getTransactions = async (req, res) => {
       if (endDate) where.createdAt[Op.lte] = new Date(endDate);
     }
 
-    const transactions = await Transaction.findAndCountAll({
+    const pagination = parsePagination(req.query, { defaultLimit: 50 });
+    const { rows: transactions, count } = await Transaction.findAndCountAll({
       where,
       include: [
         { model: CoreUser, as: 'performer', attributes: ['id', 'name', 'email', 'role'] },
       ],
       order: [['createdAt', 'DESC']],
-      limit: parseInt(limit),
-      offset: (parseInt(page) - 1) * parseInt(limit),
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
 
-    res.json({
-      transactions: transactions.rows,
-      total: transactions.count,
-      page: parseInt(page),
-      totalPages: Math.ceil(transactions.count / parseInt(limit)),
-      wallet,
-    });
+    res.json({ ...paginated(transactions, count, pagination), wallet });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -137,10 +133,10 @@ exports.getRechargeableUsers = async (req, res) => {
       : (req.user.role === 'reseller' ? ['user'] : ['reseller', 'user']);
 
     if (req.user.role !== 'super_admin') {
-      where.companyId = { [Op.in]: await getVisibleCompanyIds(User, req.user) };
+      where.tenantId = { [Op.in]: await getVisibleTenantIds(User, req.user) };
     }
 
-    const rows = await User.findAll({ where, attributes: ['id', 'companyId', 'coreUserId'] });
+    const rows = await User.findAll({ where, attributes: ['id', 'tenantId', 'coreUserId'] });
     const identities = await batchLoadIdentities(rows.map((r) => r.coreUserId), PORTAL);
 
     const usersWithBalance = await Promise.all(

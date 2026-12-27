@@ -1,38 +1,38 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import alert from '../utils/alert';
 import { FiPlus, FiUserCheck, FiUserX, FiUsers, FiX, FiEdit2, FiLogIn, FiTrash2, FiAlertTriangle } from 'react-icons/fi';
+import usePaginatedList from '../hooks/usePaginatedList';
+import Pagination from '../components/Pagination';
 
+const ACCENT = '#e8b931';
 const PHONE_REGEX = /^\d{12}$/;
 const ROLE_RANK = { super_admin: 4, admin: 3, reseller: 2, user: 1 };
 
 const Users = () => {
   const { user: currentUser, impersonate } = useAuth();
   const navigate = useNavigate();
-  const [users, setUsers] = useState([]);
+  const [resellers, setResellers] = useState([]);
   const [showCreate, setShowCreate] = useState(false);
   const [editUser, setEditUser] = useState(null);
   const [purgeTarget, setPurgeTarget] = useState(null);
   const [purgeConfirmText, setPurgeConfirmText] = useState('');
   const [purging, setPurging] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ name: '', phone: '', email: '', password: '', role: 'user' });
   const [editForm, setEditForm] = useState({ name: '', phone: '', email: '', role: 'user', maxWhatsappAccounts: 1, whatsappProviderAccess: 'baileys', password: '' });
 
-  const fetchUsers = useCallback(async () => {
-    try {
-      const res = await api.get('/users');
-      setUsers(res.data.users);
-    } catch (err) {
-      alert.error('Failed to load users');
-    } finally {
-      setLoading(false);
-    }
+  const fetchUsers = useCallback(async (params) => {
+    const res = await api.get('/users', { params });
+    setResellers(res.data.resellers || []);
+    return res.data;
   }, []);
 
-  useEffect(() => { fetchUsers(); }, [fetchUsers]);
+  const {
+    rows: users, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchUsers, { initialFilters: { role: '', tenantId: '', search: '' } });
 
   const createUser = async () => {
     if (!form.name || !form.phone || !form.password) {
@@ -48,7 +48,7 @@ const Users = () => {
       alert.success('User created');
       setShowCreate(false);
       setForm({ name: '', phone: '', email: '', password: '', role: 'user' });
-      fetchUsers();
+      reload();
     } catch (err) {
       alert.error(err.response?.data?.error || 'Failed to create');
     }
@@ -58,7 +58,7 @@ const Users = () => {
     try {
       await api.put(`/users/${id}`, { isActive: !isActive });
       alert.success(isActive ? 'User deactivated' : 'User activated');
-      fetchUsers();
+      reload();
     } catch (err) {
       alert.error('Failed to update');
     }
@@ -85,7 +85,7 @@ const Users = () => {
       await api.put(`/users/${editUser.id}`, data);
       alert.success('User updated');
       setEditUser(null);
-      fetchUsers();
+      reload();
     } catch (err) {
       alert.error(err.response?.data?.error || 'Failed to update');
     }
@@ -99,7 +99,7 @@ const Users = () => {
       alert.success(`${purgeTarget.name} and all their data were permanently deleted`);
       setPurgeTarget(null);
       setPurgeConfirmText('');
-      fetchUsers();
+      reload();
     } catch (err) {
       alert.error(err.response?.data?.error || 'Failed to delete user');
     } finally {
@@ -124,19 +124,50 @@ const Users = () => {
     reseller: '#2563eb',
     user: '#059669',
   };
+  const tenantName = (u) => {
+    if (u.role !== 'user') return '-';
+    return resellers.find((x) => x.id === u.tenantId)?.name || '-';
+  };
 
-  if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
+  if (loading && users.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
     <div style={{ padding: '24px 28px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Users</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{users.length} users</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} users</p>
         </div>
         <button onClick={() => setShowCreate(true)} style={styles.primaryBtn}>
           <FiPlus size={18} /> Add User
         </button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search name, phone or email"
+          style={{ ...styles.input, maxWidth: 260 }}
+        />
+        <select value={filters.role} onChange={e => setFilters({ ...filters, role: e.target.value })} style={{ ...styles.input, maxWidth: 180 }}>
+          <option value="">All Roles</option>
+          <option value="user">User</option>
+          <option value="reseller">Reseller</option>
+          <option value="admin">Admin</option>
+          <option value="super_admin">Super Admin</option>
+        </select>
+        {resellers.length > 0 && (
+          <select value={filters.tenantId} onChange={e => setFilters({ ...filters, tenantId: e.target.value })} style={{ ...styles.input, maxWidth: 220 }}>
+            <option value="">All Resellers</option>
+            {resellers.map(r => (
+              <option key={r.id} value={r.tenantId}>{r.name}</option>
+            ))}
+          </select>
+        )}
+        {(filters.role || filters.tenantId || filters.search) && (
+          <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>
+        )}
       </div>
 
       {showCreate && (
@@ -309,7 +340,7 @@ const Users = () => {
               <th style={styles.th}>Phone</th>
               <th style={styles.th}>Email</th>
               <th style={styles.th}>Role</th>
-              <th style={styles.th}>Company</th>
+              <th style={styles.th}>Reseller</th>
               <th style={styles.th}>WA Limit</th>
               <th style={styles.th}>WA Provider</th>
               <th style={styles.th}>Status</th>
@@ -336,7 +367,7 @@ const Users = () => {
                     {u.role?.replace('_', ' ')}
                   </span>
                 </td>
-                <td style={{ ...styles.td, color: '#6b7280' }}>{u.Company?.name || '-'}</td>
+                <td style={{ ...styles.td, color: '#6b7280' }}>{tenantName(u)}</td>
                 <td style={{ ...styles.td, color: '#6b7280', textAlign: 'center' }}>{u.maxWhatsappAccounts || 1}</td>
                 <td style={{ ...styles.td, color: '#6b7280', textAlign: 'center', textTransform: 'capitalize' }}>{u.whatsappProviderAccess || 'baileys'}</td>
                 <td style={styles.td}>
@@ -383,6 +414,8 @@ const Users = () => {
           </div>
         )}
       </div>
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };

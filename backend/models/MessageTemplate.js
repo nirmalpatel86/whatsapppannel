@@ -7,7 +7,7 @@ const MessageTemplate = sequelize.define('MessageTemplate', {
     primaryKey: true,
     autoIncrement: true,
   },
-  companyId: {
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: false,
   },

@@ -5,7 +5,7 @@ const { CoreUser } = require('../models/core');
  * plus every descendant found by walking the CoreUser.parentId tree (set when a
  * reseller/admin creates a sub-user, or when someone registers under a referrer).
  * Mirrors utils/scopeHelper.js, but over the shared core identity instead of a
- * single portal's companyId.
+ * single portal's tenantId.
  *
  * @param {{ id: number }} currentCoreUser
  * @returns {Promise<number[]>}

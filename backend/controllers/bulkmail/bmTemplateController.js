@@ -1,17 +1,26 @@
 const { BmTemplate, BmUser } = require('../../models/bulkmail');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../../utils/scopeHelper');
+const { parsePagination, paginated } = require('../../utils/pagination');
 
 exports.list = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.query.companyId || req.user.companyId)
-      : { [Op.in]: await getVisibleCompanyIds(BmUser, req.user) };
-    const templates = await BmTemplate.findAll({
-      where: { companyId },
+    const { search } = req.query;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.query.tenantId || req.user.tenantId)
+      : { [Op.in]: await getVisibleTenantIds(BmUser, req.user) };
+
+    const where = { tenantId };
+    if (search) where.name = { [Op.like]: `%${search}%` };
+
+    const pagination = parsePagination(req.query);
+    const { rows: templates, count } = await BmTemplate.findAndCountAll({
+      where,
       order: [['createdAt', 'DESC']],
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
-    res.json({ templates });
+    res.json(paginated(templates, count, pagination));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -22,8 +31,8 @@ exports.get = async (req, res) => {
     const template = await BmTemplate.findByPk(req.params.id);
     if (!template) return res.status(404).json({ error: 'Template not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(template.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(template.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -35,15 +44,15 @@ exports.get = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const { name, subject, body } = req.body;
     if (!name || !body) return res.status(400).json({ error: 'Name and body are required' });
 
     const template = await BmTemplate.create({
-      companyId, createdBy: req.user.id,
+      tenantId, createdBy: req.user.id,
       name, subject: subject || '', body, status: 'active',
     });
     res.status(201).json({ template });
@@ -57,8 +66,8 @@ exports.update = async (req, res) => {
     const template = await BmTemplate.findByPk(req.params.id);
     if (!template) return res.status(404).json({ error: 'Template not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(template.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(template.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -81,8 +90,8 @@ exports.remove = async (req, res) => {
     const template = await BmTemplate.findByPk(req.params.id);
     if (!template) return res.status(404).json({ error: 'Template not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(template.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(template.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }

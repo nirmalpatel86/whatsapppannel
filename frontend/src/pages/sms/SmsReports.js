@@ -10,18 +10,21 @@ const SmsReports = () => {
   const [loading, setLoading] = useState(true);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const [campaignSearch, setCampaignSearch] = useState('');
 
   useEffect(() => {
     const fetchCampaigns = async () => {
+      setLoading(true);
       try {
-        const res = await api.get('/sms/campaigns');
-        setCampaigns(res.data.campaigns || []);
+        const res = await api.get('/sms/campaigns', { params: { limit: 1000, search: campaignSearch || undefined } });
+        setCampaigns(res.data.rows || []);
       } catch (err) {
         Swal.fire({ icon: 'error', title: 'Error', text: 'Failed to load', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false });
       } finally { setLoading(false); }
     };
-    fetchCampaigns();
-  }, []);
+    const t = setTimeout(fetchCampaigns, campaignSearch ? 350 : 0);
+    return () => clearTimeout(t);
+  }, [campaignSearch]);
 
   const viewReport = async (campaign) => {
     setSelectedCampaign(campaign);
@@ -54,6 +57,10 @@ const SmsReports = () => {
       <div style={{ display: 'grid', gridTemplateColumns: '340px 1fr', gap: 20 }}>
         <div style={styles.card}>
           <h3 style={{ margin: '0 0 12px', fontSize: 17, fontWeight: 600, color: '#111827' }}>Campaigns</h3>
+          <div style={{ ...styles.searchBox, width: '100%', boxSizing: 'border-box', marginBottom: 12 }}>
+            <FiSearch size={15} color="#9ca3af" />
+            <input value={campaignSearch} onChange={e => setCampaignSearch(e.target.value)} placeholder="Search campaigns..." style={{ ...styles.searchInput, width: '100%' }} />
+          </div>
           <div style={{ maxHeight: 500, overflow: 'auto' }}>
             {campaigns.map(c => (
               <div key={c.id} onClick={() => viewReport(c)} style={{ ...styles.campaignItem, borderColor: selectedCampaign?.id === c.id ? '#3B82F6' : '#e5e7eb', background: selectedCampaign?.id === c.id ? '#eff6ff' : 'white' }}>

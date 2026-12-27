@@ -1,25 +1,32 @@
-const { WhatsappAccount, Company, User } = require('../models');
+const { WhatsappAccount, User } = require('../models');
 const sessionManager = require('../whatsapp/sessionManager');
 const QRCode = require('qrcode');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../utils/scopeHelper');
+const { parsePagination, paginated } = require('../utils/pagination');
 
 exports.listAccounts = async (req, res) => {
   try {
+    const { search, status } = req.query;
     const where = {};
     if (req.user.role === 'super_admin') {
-      where.companyId = req.query.companyId || req.user.companyId;
+      where.tenantId = req.query.tenantId || req.user.tenantId;
     } else if (req.user.role === 'admin' || req.user.role === 'reseller') {
-      where.companyId = { [Op.in]: await getVisibleCompanyIds(User, req.user) };
+      where.tenantId = { [Op.in]: await getVisibleTenantIds(User, req.user) };
     } else {
       where.createdBy = req.user.id;
     }
+    if (search) where.name = { [Op.like]: `%${search}%` };
+    if (status) where.status = status;
 
-    const accounts = await WhatsappAccount.findAll({
+    const pagination = parsePagination(req.query);
+    const { rows: accounts, count } = await WhatsappAccount.findAndCountAll({
       where,
       order: [['createdAt', 'DESC']],
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
-    res.json({ accounts });
+    res.json(paginated(accounts, count, pagination));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -27,9 +34,9 @@ exports.listAccounts = async (req, res) => {
 
 exports.createAccount = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const userLimit = req.user.maxWhatsappAccounts || 1;
     const existingCount = await WhatsappAccount.count({ where: { createdBy: req.user.id } });
@@ -53,7 +60,7 @@ exports.createAccount = async (req, res) => {
     }
 
     const account = await WhatsappAccount.create({
-      companyId,
+      tenantId,
       createdBy: req.user.id,
       name: req.body.name || 'WhatsApp Account',
       provider: requestedProvider,
@@ -72,8 +79,8 @@ exports.connectAccount = async (req, res) => {
     if (req.user.role === 'user' && account.createdBy !== req.user.id) {
       return res.status(403).json({ error: 'Access denied' });
     } else if (req.user.role !== 'super_admin' && req.user.role !== 'user') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(account.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(account.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -98,8 +105,8 @@ exports.disconnectAccount = async (req, res) => {
     if (req.user.role === 'user' && account.createdBy !== req.user.id) {
       return res.status(403).json({ error: 'Access denied' });
     } else if (req.user.role !== 'super_admin' && req.user.role !== 'user') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(account.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(account.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -120,8 +127,8 @@ exports.getStatus = async (req, res) => {
     if (req.user.role === 'user' && account.createdBy !== req.user.id) {
       return res.status(403).json({ error: 'Access denied' });
     } else if (req.user.role !== 'super_admin' && req.user.role !== 'user') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(account.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(account.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -140,8 +147,8 @@ exports.deleteAccount = async (req, res) => {
     if (req.user.role === 'user' && account.createdBy !== req.user.id) {
       return res.status(403).json({ error: 'Access denied' });
     } else if (req.user.role !== 'super_admin' && req.user.role !== 'user') {
-      const visibleCompanyIds = await getVisibleCompanyIds(User, req.user);
-      if (!visibleCompanyIds.includes(account.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(User, req.user);
+      if (!visibleTenantIds.includes(account.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }

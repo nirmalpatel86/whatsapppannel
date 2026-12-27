@@ -1,7 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import api from '../../services/api';
 import alert from '../../utils/alert';
 import { FiShare2, FiSave } from 'react-icons/fi';
+import usePaginatedList from '../../hooks/usePaginatedList';
+import Pagination from '../../components/Pagination';
 
 const ACCENT = '#3B82F6';
 const CATEGORIES = [
@@ -13,25 +15,22 @@ const CATEGORIES = [
 const serverLabel = (s) => `${s.name || s.host} (${s.host})`;
 
 const BmSmtpAssign = () => {
-  const [users, setUsers] = useState([]);
   const [servers, setServers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [resellers, setResellers] = useState([]);
   const [edits, setEdits] = useState({}); // userId -> { api, quick, campaign, perHrLimit }
   const [savingId, setSavingId] = useState(null);
 
-  const fetchData = useCallback(async () => {
-    try {
-      const res = await api.get('/bulkmail/smtp/assignments');
-      setUsers(res.data.users || []);
-      setServers(res.data.servers || []);
-    } catch {
-      alert.error('Failed to load SMTP assignments');
-    } finally {
-      setLoading(false);
-    }
+  const fetchData = useCallback(async (params) => {
+    const res = await api.get('/bulkmail/smtp/assignments', { params });
+    setServers(res.data.servers || []);
+    setResellers(res.data.resellers || []);
+    return res.data;
   }, []);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  const {
+    rows: users, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchData, { initialFilters: { search: '', role: '', tenantId: '' } });
 
   const getEdit = (u) => edits[u.id] || {
     api: u.assignments.api,
@@ -73,7 +72,7 @@ const BmSmtpAssign = () => {
         perHrLimit: e.perHrLimit,
       });
       alert.success('SMTP assignments saved');
-      fetchData();
+      reload();
     } catch (err) {
       alert.error(err.response?.data?.error || 'Failed to save');
     } finally {
@@ -81,7 +80,7 @@ const BmSmtpAssign = () => {
     }
   };
 
-  if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
+  if (loading && users.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
     <div style={{ padding: '24px 28px' }}>
@@ -89,7 +88,33 @@ const BmSmtpAssign = () => {
         <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>SMTP Assign</h2>
         <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>
           Give each reseller/user access to specific SMTP servers for API, Quick Send and Campaign sends, and set their per-hour send limit.
+          {' '}{total} user{total === 1 ? '' : 's'}.
         </p>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search name, phone or email"
+          style={{ ...styles.input, maxWidth: 260 }}
+        />
+        <select value={filters.role} onChange={e => setFilters({ ...filters, role: e.target.value })} style={{ ...styles.input, maxWidth: 180 }}>
+          <option value="">All Roles</option>
+          <option value="reseller">Reseller</option>
+          <option value="user">User</option>
+        </select>
+        {resellers.length > 0 && (
+          <select value={filters.tenantId} onChange={e => setFilters({ ...filters, tenantId: e.target.value })} style={{ ...styles.input, maxWidth: 220 }}>
+            <option value="">All Resellers</option>
+            {resellers.map(r => (
+              <option key={r.id} value={r.tenantId}>{r.name}</option>
+            ))}
+          </select>
+        )}
+        {(filters.role || filters.tenantId || filters.search) && (
+          <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>
+        )}
       </div>
 
       {servers.length === 0 && (
@@ -99,9 +124,11 @@ const BmSmtpAssign = () => {
         </div>
       )}
 
-      {users.length === 0 && servers.length > 0 && (
+      {total === 0 && servers.length > 0 && (
         <div style={{ textAlign: 'center', padding: 40, color: '#9ca3af' }}>
-          <p style={{ margin: 0, fontSize: 16 }}>No resellers or users to assign yet.</p>
+          <p style={{ margin: 0, fontSize: 16 }}>
+            {filters.search || filters.role || filters.tenantId ? 'No users match these filters.' : 'No resellers or users to assign yet.'}
+          </p>
         </div>
       )}
 
@@ -154,6 +181,8 @@ const BmSmtpAssign = () => {
           );
         })}
       </div>
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };
@@ -164,6 +193,8 @@ const styles = {
   saveBtn: { display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', background: ACCENT, color: '#fff', border: 'none', borderRadius: 8, fontWeight: 600, cursor: 'pointer', fontSize: 14 },
   checkboxList: { border: '1px solid #e5e7eb', borderRadius: 10, padding: 10, maxHeight: 160, overflowY: 'auto', background: '#f9fafb', display: 'flex', flexDirection: 'column', gap: 6 },
   checkboxRow: { display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' },
+  input: { padding: '10px 12px', border: '1px solid #e5e7eb', borderRadius: 10, fontSize: 15, outline: 'none', boxSizing: 'border-box', background: '#f9fafb' },
+  secondaryBtn: { padding: '10px 16px', background: '#f3f4f6', color: '#374151', border: 'none', borderRadius: 10, cursor: 'pointer', fontSize: 15 },
 };
 
 export default BmSmtpAssign;

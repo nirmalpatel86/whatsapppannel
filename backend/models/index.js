@@ -1,6 +1,5 @@
 const sequelize = require('../config/database');
 const User = require('./User');
-const Company = require('./Company');
 const WhatsappAccount = require('./WhatsappAccount');
 const Contact = require('./Contact');
 const Chat = require('./Chat');
@@ -13,23 +12,11 @@ const WhatsappApiKey = require('./WhatsappApiKey');
 const ConnectionLog = require('./ConnectionLog');
 const ImpersonationLog = require('./ImpersonationLog');
 
-// Company <-> User
-Company.belongsTo(User, { as: 'owner', foreignKey: 'ownerId' });
-Company.hasMany(User, { foreignKey: 'companyId', as: 'users' });
-User.belongsTo(Company, { foreignKey: 'companyId' });
-
-// Company <-> WhatsappAccount
-Company.hasMany(WhatsappAccount, { foreignKey: 'companyId' });
-WhatsappAccount.belongsTo(Company, { foreignKey: 'companyId' });
+// WhatsappAccount associations
 WhatsappAccount.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
 User.hasMany(WhatsappAccount, { foreignKey: 'createdBy' });
 
-// Company <-> Contact
-Company.hasMany(Contact, { foreignKey: 'companyId' });
-Contact.belongsTo(Company, { foreignKey: 'companyId' });
-
 // Chat associations
-Chat.belongsTo(Company, { foreignKey: 'companyId' });
 Chat.belongsTo(Contact, { foreignKey: 'contactId' });
 Chat.belongsTo(WhatsappAccount, { foreignKey: 'whatsappAccountId' });
 Contact.hasMany(Chat, { foreignKey: 'contactId' });
@@ -42,20 +29,15 @@ Message.belongsTo(Contact, { foreignKey: 'contactId' });
 Chat.hasMany(Message, { foreignKey: 'chatId' });
 
 // Campaign associations
-Campaign.belongsTo(Company, { foreignKey: 'companyId' });
 Campaign.belongsTo(WhatsappAccount, { foreignKey: 'whatsappAccountId' });
 Campaign.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
 
 // MessageTemplate associations
-MessageTemplate.belongsTo(Company, { foreignKey: 'companyId' });
-Company.hasMany(MessageTemplate, { foreignKey: 'companyId' });
 MessageTemplate.belongsTo(WhatsappAccount, { foreignKey: 'whatsappAccountId' });
 WhatsappAccount.hasMany(MessageTemplate, { foreignKey: 'whatsappAccountId' });
 
 // ContactGroup associations
-ContactGroup.belongsTo(Company, { foreignKey: 'companyId' });
 ContactGroup.belongsTo(User, { as: 'creator', foreignKey: 'createdBy' });
-Company.hasMany(ContactGroup, { foreignKey: 'companyId' });
 
 // ContactGroup <-> Contact (many-to-many through ContactGroupMember)
 ContactGroup.belongsToMany(Contact, { through: ContactGroupMember, foreignKey: 'groupId', otherKey: 'contactId' });
@@ -66,12 +48,10 @@ ContactGroupMember.belongsTo(Contact, { foreignKey: 'contactId' });
 
 // API Keys
 WhatsappApiKey.belongsTo(User, { foreignKey: 'userId' });
-WhatsappApiKey.belongsTo(Company, { foreignKey: 'companyId' });
 WhatsappApiKey.belongsTo(WhatsappAccount, { foreignKey: 'whatsappAccountId' });
 
 // Connection Logs
 ConnectionLog.belongsTo(WhatsappAccount, { foreignKey: 'whatsappAccountId' });
-ConnectionLog.belongsTo(Company, { foreignKey: 'companyId' });
 WhatsappAccount.hasMany(ConnectionLog, { foreignKey: 'whatsappAccountId' });
 
 // Impersonation Logs
@@ -81,7 +61,6 @@ ImpersonationLog.belongsTo(User, { as: 'target', foreignKey: 'targetUserId' });
 module.exports = {
   sequelize,
   User,
-  Company,
   WhatsappAccount,
   Contact,
   Chat,

@@ -19,13 +19,13 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const { Server } = require('socket.io');
 const path = require('path');
-const { sequelize, User, Company } = require('./models');
+const { sequelize, User } = require('./models');
 const jwt = require('jsonwebtoken');
 const sessionManager = require('./whatsapp/sessionManager');
 
 // SMS and BulkMail models
-const { smsSequelize, SmsUser, SmsCompany } = require('./models/sms');
-const { bulkmailSequelize, BmUser, BmCompany } = require('./models/bulkmail');
+const { smsSequelize, SmsUser } = require('./models/sms');
+const { bulkmailSequelize, BmUser } = require('./models/bulkmail');
 
 // Shared core database: Users, PortalAccess, Wallet, Transaction, DeductionRate
 const { coreSequelize, CoreUser } = require('./models/core');
@@ -81,7 +81,6 @@ app.use('/api/core-admin', require('./routes/coreAdmin'));
 // WhatsApp Routes
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/users', require('./routes/users'));
-app.use('/api/companies', require('./routes/companies'));
 // Must be registered before /api/whatsapp below — that router's blanket
 // `authenticate` middleware would otherwise intercept /api/whatsapp/meta/webhook
 // (Meta calls it with no auth header) before Express ever reaches this one.
@@ -101,7 +100,6 @@ app.use('/api/whatsapp/reports', require('./routes/whatsappReports'));
 // SMS Routes
 app.use('/api/sms/auth', require('./routes/sms/auth'));
 app.use('/api/sms/users', require('./routes/sms/users'));
-app.use('/api/sms/companies', require('./routes/sms/companies'));
 app.use('/api/sms/routes', require('./routes/sms/routes'));
 app.use('/api/sms/sender-ids', require('./routes/sms/senderIds'));
 app.use('/api/sms/templates', require('./routes/sms/templates'));
@@ -117,7 +115,6 @@ app.use('/api/sms/dlr', require('./routes/sms/dlr'));
 // BulkMail Routes
 app.use('/api/bulkmail/auth', require('./routes/bulkmail/auth'));
 app.use('/api/bulkmail/users', require('./routes/bulkmail/users'));
-app.use('/api/bulkmail/companies', require('./routes/bulkmail/companies'));
 app.use('/api/bulkmail/smtp', require('./routes/bulkmail/smtp'));
 app.use('/api/bulkmail/senders', require('./routes/bulkmail/senders'));
 app.use('/api/bulkmail/sender-groups', require('./routes/bulkmail/senderGroups'));
@@ -142,27 +139,27 @@ app.get('/api/stats', authenticate, async (req, res) => {
   try {
     const userId = req.user.id;
     const role = req.user.role;
-    const companyId = req.user.companyId;
+    const tenantId = req.user.tenantId;
 
     let accountFilter, chatFilter, contactFilter, campaignFilter, messageFilter;
 
     if (role === 'super_admin') {
-      accountFilter = { companyId };
-      chatFilter = { companyId };
-      contactFilter = { companyId };
-      campaignFilter = { companyId };
-      messageFilter = { companyId };
+      accountFilter = { tenantId };
+      chatFilter = { tenantId };
+      contactFilter = { tenantId };
+      campaignFilter = { tenantId };
+      messageFilter = { tenantId };
     } else if (role === 'reseller') {
-      accountFilter = { companyId };
-      chatFilter = { companyId };
-      contactFilter = { companyId };
-      campaignFilter = { companyId };
-      messageFilter = { companyId };
+      accountFilter = { tenantId };
+      chatFilter = { tenantId };
+      contactFilter = { tenantId };
+      campaignFilter = { tenantId };
+      messageFilter = { tenantId };
     } else {
       const userAccountIds = (await WA.findAll({ where: { createdBy: userId }, attributes: ['id'], raw: true })).map(a => a.id);
       accountFilter = { createdBy: userId };
       chatFilter = { whatsappAccountId: { [require('sequelize').Op.in]: userAccountIds } };
-      contactFilter = { companyId, id: { [require('sequelize').Op.in]: require('sequelize').literal(`(SELECT DISTINCT contactId FROM chats WHERE whatsappAccountId IN (${userAccountIds.length ? userAccountIds.join(',') : 0}))`) } };
+      contactFilter = { tenantId, id: { [require('sequelize').Op.in]: require('sequelize').literal(`(SELECT DISTINCT contactId FROM chats WHERE whatsappAccountId IN (${userAccountIds.length ? userAccountIds.join(',') : 0}))`) } };
       campaignFilter = { createdBy: userId };
       messageFilter = { whatsappAccountId: { [require('sequelize').Op.in]: userAccountIds } };
     }
@@ -220,16 +217,16 @@ const smsWalletService = require('./services/smsWalletService');
 app.get('/api/sms/stats', smsAuthenticate, async (req, res) => {
   try {
     const userId = req.user.id;
-    const companyId = req.user.companyId;
+    const tenantId = req.user.tenantId;
     const role = req.user.role;
 
-    const companyFilter = (role === 'super_admin' || role === 'reseller') ? { companyId } : { createdBy: userId };
-    const contactFilter = { companyId };
+    const tenantFilter = (role === 'super_admin' || role === 'reseller') ? { tenantId } : { createdBy: userId };
+    const contactFilter = { tenantId };
 
     const [campaigns, contacts, templates, wallet, msgStats] = await Promise.all([
-      SmsCampaign.count({ where: companyFilter }),
+      SmsCampaign.count({ where: tenantFilter }),
       SmsContact.count({ where: contactFilter }),
-      SmsTemplate.count({ where: { companyId } }),
+      SmsTemplate.count({ where: { tenantId } }),
       smsWalletService.getOrCreateWallet(userId),
       SmsCampaignMessage.findAll({
         attributes: [
@@ -271,17 +268,17 @@ const bmWalletService = require('./services/bmWalletService');
 app.get('/api/bulkmail/stats', bmAuthenticate, async (req, res) => {
   try {
     const userId = req.user.id;
-    const companyId = req.user.companyId;
+    const tenantId = req.user.tenantId;
     const role = req.user.role;
 
-    const companyFilter = (role === 'super_admin' || role === 'reseller') ? { companyId } : { createdBy: userId };
-    const contactFilter = { companyId };
+    const tenantFilter = (role === 'super_admin' || role === 'reseller') ? { tenantId } : { createdBy: userId };
+    const contactFilter = { tenantId };
 
     const [campaigns, contacts, templates, senders, wallet, emailStats] = await Promise.all([
-      BmCampaign.count({ where: companyFilter }),
+      BmCampaign.count({ where: tenantFilter }),
       BmContact.count({ where: contactFilter }),
-      BmTemplate.count({ where: { companyId } }),
-      BmSender.count({ where: { companyId } }),
+      BmTemplate.count({ where: { tenantId } }),
+      BmSender.count({ where: { tenantId } }),
       bmWalletService.getOrCreateWallet(userId),
       BmCampaignEmail.findAll({
         attributes: [
@@ -343,8 +340,8 @@ io.use(async (socket, next) => {
 
 io.on('connection', (socket) => {
   const user = socket.user;
-  if (user.companyId) {
-    socket.join(`company_${user.companyId}`);
+  if (user.tenantId) {
+    socket.join(`tenant_${user.tenantId}`);
   }
   if (user.role === 'super_admin') {
     socket.join('super_admin');
@@ -464,8 +461,7 @@ const startServer = async () => {
         password: 'admin123', role: 'super_admin', portal: 'whatsapp',
       });
       const waAdmin = await User.create({ coreUserId: waCoreUser.id });
-      const waCompany = await Company.create({ name: 'Admin Company', ownerId: waAdmin.id });
-      await waAdmin.update({ companyId: waCompany.id });
+      await waAdmin.update({ tenantId: waAdmin.id });
       console.log(`WhatsApp default super admin created: ${DEFAULT_ADMIN_PHONE} / admin123`);
 
       const { coreUser: smsCoreUser } = await findOrCreateCoreUserForPortal({
@@ -473,8 +469,7 @@ const startServer = async () => {
         password: 'admin123', role: 'super_admin', portal: 'sms',
       });
       const smsAdmin = await SmsUser.create({ coreUserId: smsCoreUser.id });
-      const smsCompany = await SmsCompany.create({ name: 'Admin Company', ownerId: smsAdmin.id });
-      await smsAdmin.update({ companyId: smsCompany.id });
+      await smsAdmin.update({ tenantId: smsAdmin.id });
       console.log(`SMS default super admin created: ${DEFAULT_ADMIN_PHONE} / admin123`);
 
       const { coreUser: bmCoreUser } = await findOrCreateCoreUserForPortal({
@@ -482,8 +477,7 @@ const startServer = async () => {
         password: 'admin123', role: 'super_admin', portal: 'bulkmail',
       });
       const bmAdmin = await BmUser.create({ coreUserId: bmCoreUser.id });
-      const bmCompany = await BmCompany.create({ name: 'Admin Company', ownerId: bmAdmin.id });
-      await bmAdmin.update({ companyId: bmCompany.id });
+      await bmAdmin.update({ tenantId: bmAdmin.id });
       console.log(`BulkMail default super admin created: ${DEFAULT_ADMIN_PHONE} / admin123`);
     }
 

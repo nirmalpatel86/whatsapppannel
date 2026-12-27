@@ -2,29 +2,30 @@ import { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
 import Swal from 'sweetalert2';
 import { FiPlus, FiX, FiEdit2, FiTrash2, FiHash } from 'react-icons/fi';
+import usePaginatedList from '../../hooks/usePaginatedList';
+import Pagination from '../../components/Pagination';
+
+const ACCENT = '#3B82F6';
 
 const SmsSenderIds = () => {
-  const [senderIds, setSenderIds] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [editItem, setEditItem] = useState(null);
   const [routes, setRoutes] = useState([]);
   const [form, setForm] = useState({ senderId: '', routeId: '', entityId: '' });
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [sidRes, routeRes] = await Promise.all([api.get('/sms/sender-ids'), api.get('/sms/routes')]);
-      setSenderIds(sidRes.data.senderIds || []);
-      setRoutes(routeRes.data.routes || []);
-    } catch (err) {
-      Swal.fire({ icon: 'error', title: 'Error', text: 'Failed to load', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false });
-    } finally {
-      setLoading(false);
-    }
+  const fetchSenderIds = useCallback(async (params) => {
+    const res = await api.get('/sms/sender-ids', { params });
+    return res.data;
   }, []);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  const {
+    rows: senderIds, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchSenderIds, { initialFilters: { search: '' } });
+
+  useEffect(() => {
+    api.get('/sms/routes', { params: { limit: 1000 } }).then(res => setRoutes(res.data.rows || [])).catch(() => {});
+  }, []);
 
   const openCreate = () => {
     setForm({ senderId: '', routeId: '', entityId: '' });
@@ -57,7 +58,7 @@ const SmsSenderIds = () => {
         Swal.fire({ icon: 'success', title: 'Created!', timer: 1200, showConfirmButton: false });
       }
       setShowCreate(false);
-      fetchData();
+      reload();
     } catch (err) {
       Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || 'Failed' });
     }
@@ -69,7 +70,7 @@ const SmsSenderIds = () => {
     try {
       await api.delete(`/sms/sender-ids/${id}`);
       Swal.fire({ icon: 'success', title: 'Deleted', timer: 1200, showConfirmButton: false });
-      fetchData();
+      reload();
     } catch (err) {
       Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || 'Failed' });
     }
@@ -82,9 +83,21 @@ const SmsSenderIds = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Sender IDs</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{senderIds.length} sender IDs</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} sender IDs</p>
         </div>
         <button onClick={openCreate} style={styles.primaryBtn}><FiPlus size={18} /> Add Sender ID</button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search sender ID..."
+          style={{ ...styles.input, maxWidth: 240 }}
+        />
+        {filters.search && (
+          <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>
+        )}
       </div>
 
       {showCreate && (
@@ -163,10 +176,12 @@ const SmsSenderIds = () => {
         {senderIds.length === 0 && !loading && (
           <div style={{ padding: 60, textAlign: 'center', color: '#9ca3af' }}>
             <FiHash size={36} style={{ opacity: 0.3, marginBottom: 8 }} />
-            <p style={{ margin: 0, fontWeight: 500, color: '#6b7280' }}>No sender IDs yet</p>
+            <p style={{ margin: 0, fontWeight: 500, color: '#6b7280' }}>{filters.search ? 'No sender IDs match this search.' : 'No sender IDs yet'}</p>
           </div>
         )}
       </div>
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };

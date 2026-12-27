@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Swal from 'sweetalert2';
-import { FiUser, FiPhone, FiLock, FiBriefcase, FiMessageSquare, FiMail, FiSmartphone } from 'react-icons/fi';
+import { FiUser, FiPhone, FiLock, FiMessageSquare, FiMail, FiSmartphone } from 'react-icons/fi';
 
 const SERVICES = [
   { id: 'whatsapp', label: 'WhatsApp', icon: FiSmartphone, color: '#3B82F6' },
@@ -17,7 +17,7 @@ const SERVICE_DASHBOARD = {
 };
 
 const Register = () => {
-  const [form, setForm] = useState({ name: '', phone: '', password: '', companyName: '' });
+  const [form, setForm] = useState({ name: '', phone: '', password: '' });
   const [loading, setLoading] = useState(false);
   const [selectedService, setSelectedService] = useState('whatsapp');
   const { register } = useAuth();
@@ -27,7 +27,7 @@ const Register = () => {
     e.preventDefault();
     setLoading(true);
     try {
-      await register(form.name, form.phone, form.password, form.companyName, selectedService);
+      await register(form.name, form.phone, form.password, selectedService);
       Swal.fire({ icon: 'success', title: 'Account Created!', text: 'Welcome to Leadofy', timer: 1500, showConfirmButton: false });
       navigate(SERVICE_DASHBOARD[selectedService]);
     } catch (err) {
@@ -44,7 +44,6 @@ const Register = () => {
     { key: 'name', label: 'Full Name', icon: FiUser, type: 'text', required: true },
     { key: 'phone', label: 'Mobile Number', icon: FiPhone, type: 'tel', required: true, placeholder: '919876543210' },
     { key: 'password', label: 'Password', icon: FiLock, type: 'password', required: true, min: 6 },
-    { key: 'companyName', label: 'Company Name', icon: FiBriefcase, type: 'text', required: true },
   ];
 
   return (

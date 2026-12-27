@@ -2,7 +2,7 @@ const { BmUser } = require('../../models/bulkmail');
 const { CoreUser } = require('../../models/core');
 const bmWalletService = require('../../services/bmWalletService');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../../utils/scopeHelper');
 const { batchLoadIdentities, mergeForResponse } = require('../../services/coreIdentity');
 
 const PORTAL = 'bulkmail';
@@ -23,8 +23,8 @@ exports.getWallet = async (req, res) => {
     if (!targetUser) return res.status(404).json({ error: 'User not found' });
 
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(targetUser.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(targetUser.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -49,8 +49,8 @@ exports.recharge = async (req, res) => {
     if (!targetUser) return res.status(404).json({ error: 'User not found' });
 
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(targetUser.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(targetUser.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
       if (req.user.role === 'reseller') {
@@ -83,10 +83,10 @@ exports.getRechargeableUsers = async (req, res) => {
       : (req.user.role === 'reseller' ? ['user'] : ['reseller', 'user']);
 
     if (req.user.role !== 'super_admin') {
-      where.companyId = { [Op.in]: await getVisibleCompanyIds(BmUser, req.user) };
+      where.tenantId = { [Op.in]: await getVisibleTenantIds(BmUser, req.user) };
     }
 
-    const rows = await BmUser.findAll({ where, attributes: ['id', 'companyId', 'coreUserId'] });
+    const rows = await BmUser.findAll({ where, attributes: ['id', 'tenantId', 'coreUserId'] });
     const identities = await batchLoadIdentities(rows.map((r) => r.coreUserId), PORTAL);
 
     const usersWithBalance = await Promise.all(

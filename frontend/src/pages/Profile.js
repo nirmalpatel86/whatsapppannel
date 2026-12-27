@@ -76,7 +76,7 @@ const Profile = () => {
         <div>
           <div style={{ fontSize: 17, fontWeight: 700, color: '#111827' }}>{user?.name}</div>
           <div style={{ fontSize: 13, color: '#6b7280', textTransform: 'capitalize' }}>
-            {user?.role?.replace('_', ' ')} {user?.Company?.name ? `· ${user.Company.name}` : ''}
+            {user?.role?.replace('_', ' ')}
           </div>
         </div>
       </div>

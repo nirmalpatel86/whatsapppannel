@@ -4,16 +4,18 @@ const sequelize = require('../config/database');
 // Portal-local profile row: identity (name/phone/email/password/role/hierarchy/
 // isActive) lives only in the shared core_panel CoreUser + PortalAccess — see
 // backend/services/coreIdentity.js. This table keeps just what's genuinely
-// WhatsApp-specific: which company this person belongs to here, and their
-// WhatsApp account quotas/provider access. Other tables (Company.ownerId,
-// Campaign.createdBy, etc.) still FK to this table's own `id`.
+// WhatsApp-specific: tenantId (see below) and WhatsApp account quotas/provider
+// access. Other tables (Campaign.createdBy, etc.) still FK to this table's own `id`.
 const User = sequelize.define('User', {
   id: {
     type: DataTypes.INTEGER,
     primaryKey: true,
     autoIncrement: true,
   },
-  companyId: {
+  // The local User.id of this tenant's root (a reseller/admin/super_admin is their
+  // own tenant, i.e. tenantId === id; everyone created under them copies the same
+  // value). Replaces the old separate Company table — see utils/scopeHelper.js.
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: true,
   },

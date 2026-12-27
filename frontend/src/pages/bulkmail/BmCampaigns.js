@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
 import alert from '../../utils/alert';
 import { FiPlus, FiX, FiSend, FiNavigation, FiEye, FiMousePointer, FiTrash2 } from 'react-icons/fi';
+import usePaginatedList from '../../hooks/usePaginatedList';
+import Pagination from '../../components/Pagination';
 
 const ACCENT = '#3B82F6';
 
@@ -11,40 +13,38 @@ const statusColors = {
 };
 
 const BmCampaigns = () => {
-  const [campaigns, setCampaigns] = useState([]);
   const [senders, setSenders] = useState([]);
   const [senderGroups, setSenderGroups] = useState([]);
   const [templates, setTemplates] = useState([]);
   const [groups, setGroups] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({
     name: '', senderId: '', senderGroupId: '', templateId: '', contactGroupId: '',
     subject: '', body: '', campaignType: 'immediate', scheduledAt: '',
   });
 
-  const fetchCampaigns = useCallback(async () => {
-    try {
-      const res = await api.get('/bulkmail/campaigns');
-      setCampaigns(res.data.campaigns || []);
-    } catch { alert.error('Failed to load campaigns'); }
-    finally { setLoading(false); }
+  const fetchCampaigns = useCallback(async (params) => {
+    const res = await api.get('/bulkmail/campaigns', { params });
+    return res.data;
   }, []);
 
-  useEffect(() => { fetchCampaigns(); }, [fetchCampaigns]);
+  const {
+    rows: campaigns, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchCampaigns, { initialFilters: { search: '', status: '' } });
 
   useEffect(() => {
     if (showCreate) {
       Promise.all([
-        api.get('/bulkmail/senders'),
+        api.get('/bulkmail/senders', { params: { limit: 1000 } }),
         api.get('/bulkmail/sender-groups'),
-        api.get('/bulkmail/templates'),
-        api.get('/bulkmail/contact-groups'),
+        api.get('/bulkmail/templates', { params: { limit: 1000 } }),
+        api.get('/bulkmail/contact-groups', { params: { limit: 1000 } }),
       ]).then(([s, sg, t, g]) => {
-        setSenders(s.data.senders || []);
+        setSenders(s.data.rows || []);
         setSenderGroups(sg.data.groups || []);
-        setTemplates(t.data.templates || []);
-        setGroups(g.data.groups || []);
+        setTemplates(t.data.rows || []);
+        setGroups(g.data.rows || []);
       }).catch(() => {});
     }
   }, [showCreate]);
@@ -89,7 +89,7 @@ const BmCampaigns = () => {
 
       setShowCreate(false);
       setForm({ name: '', senderId: '', senderGroupId: '', templateId: '', contactGroupId: '', subject: '', body: '', campaignType: 'immediate', scheduledAt: '' });
-      fetchCampaigns();
+      reload();
     } catch (err) {
       alert.error(err.response?.data?.error || 'Failed to create campaign');
     }
@@ -100,20 +100,36 @@ const BmCampaigns = () => {
     try {
       await api.delete(`/bulkmail/campaigns/${id}`);
       alert.success('Campaign deleted');
-      fetchCampaigns();
+      reload();
     } catch { alert.error('Failed to delete'); }
   };
 
-  if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
+  if (loading && campaigns.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
     <div style={{ padding: '24px 28px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Email Campaigns</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{campaigns.length} campaigns</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} campaigns</p>
         </div>
         <button onClick={() => setShowCreate(true)} style={styles.primaryBtn}><FiPlus size={18} /> New Campaign</button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search campaigns..."
+          style={{ ...styles.input, maxWidth: 240 }}
+        />
+        <select value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value })} style={{ ...styles.input, maxWidth: 180 }}>
+          <option value="">All Status</option>
+          {Object.keys(statusColors).map(s => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
+        </select>
+        {(filters.search || filters.status) && (
+          <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>
+        )}
       </div>
 
       {showCreate && (
@@ -221,13 +237,17 @@ const BmCampaigns = () => {
         ))}
       </div>
 
-      {campaigns.length === 0 && !showCreate && (
+      {total === 0 && !showCreate && (
         <div style={{ textAlign: 'center', padding: 60, color: '#9ca3af' }}>
           <FiNavigation size={48} style={{ opacity: 0.3, marginBottom: 12 }} />
           <h3 style={{ color: '#6b7280', margin: '0 0 8px' }}>No campaigns yet</h3>
-          <p style={{ margin: 0, fontSize: 16 }}>Create your first email campaign to get started.</p>
+          <p style={{ margin: 0, fontSize: 16 }}>
+            {filters.search || filters.status ? 'No campaigns match these filters.' : 'Create your first email campaign to get started.'}
+          </p>
         </div>
       )}
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };

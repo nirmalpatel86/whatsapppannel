@@ -7,7 +7,7 @@ const BmSender = bulkmailSequelize.define('BmSender', {
     primaryKey: true,
     autoIncrement: true,
   },
-  companyId: {
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: false,
   },

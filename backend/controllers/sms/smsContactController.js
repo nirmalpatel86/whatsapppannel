@@ -1,16 +1,17 @@
 const { SmsContact, SmsBlocklist, SmsUser } = require('../../models/sms');
 const { Op } = require('sequelize');
 const { parse } = require('csv-parse/sync');
-const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../../utils/scopeHelper');
+const { parsePagination, paginated } = require('../../utils/pagination');
 
 exports.list = async (req, res) => {
   try {
-    const { search, page = 1, limit = 50 } = req.query;
-    const companyId = req.user.role === 'super_admin'
-      ? (req.query.companyId || req.user.companyId)
-      : { [Op.in]: await getVisibleCompanyIds(SmsUser, req.user) };
+    const { search } = req.query;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.query.tenantId || req.user.tenantId)
+      : { [Op.in]: await getVisibleTenantIds(SmsUser, req.user) };
 
-    const where = { companyId };
+    const where = { tenantId };
 
     if (search) {
       where[Op.or] = [
@@ -20,19 +21,15 @@ exports.list = async (req, res) => {
       ];
     }
 
-    const contacts = await SmsContact.findAndCountAll({
+    const pagination = parsePagination(req.query);
+    const { rows: contacts, count } = await SmsContact.findAndCountAll({
       where,
       order: [['createdAt', 'DESC']],
-      limit: parseInt(limit),
-      offset: (parseInt(page) - 1) * parseInt(limit),
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
 
-    res.json({
-      contacts: contacts.rows,
-      total: contacts.count,
-      page: parseInt(page),
-      totalPages: Math.ceil(contacts.count / parseInt(limit)),
-    });
+    res.json({ ...paginated(contacts, count, pagination), contacts });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -43,8 +40,8 @@ exports.get = async (req, res) => {
     const contact = await SmsContact.findByPk(req.params.id);
     if (!contact) return res.status(404).json({ error: 'Contact not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(contact.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(contact.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -56,18 +53,18 @@ exports.get = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const { name, phone, email, state, city, address, isDnd } = req.body;
     if (!phone) return res.status(400).json({ error: 'Phone number is required' });
 
-    const existing = await SmsContact.findOne({ where: { companyId, phone } });
+    const existing = await SmsContact.findOne({ where: { tenantId, phone } });
     if (existing) return res.status(409).json({ error: 'Contact with this phone already exists', contact: existing });
 
     const contact = await SmsContact.create({
-      companyId, phone, name: name || phone, email, state, city, address,
+      tenantId, phone, name: name || phone, email, state, city, address,
       isDnd: isDnd || false,
     });
     res.status(201).json({ contact });
@@ -81,8 +78,8 @@ exports.update = async (req, res) => {
     const contact = await SmsContact.findByPk(req.params.id);
     if (!contact) return res.status(404).json({ error: 'Contact not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(contact.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(contact.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -108,8 +105,8 @@ exports.remove = async (req, res) => {
     const contact = await SmsContact.findByPk(req.params.id);
     if (!contact) return res.status(404).json({ error: 'Contact not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(contact.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(contact.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -124,9 +121,9 @@ exports.bulkImport = async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'CSV file is required' });
 
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const csvContent = req.file.buffer.toString('utf-8');
     const records = parse(csvContent, {
@@ -147,14 +144,14 @@ exports.bulkImport = async (req, res) => {
           continue;
         }
 
-        const existing = await SmsContact.findOne({ where: { companyId, phone } });
+        const existing = await SmsContact.findOne({ where: { tenantId, phone } });
         if (existing) {
           results.skipped++;
           continue;
         }
 
         await SmsContact.create({
-          companyId, phone,
+          tenantId, phone,
           name: row['Name'] || row['name'] || phone,
           email: row['Email'] || row['email'] || null,
           state: row['State'] || row['state'] || null,
@@ -181,12 +178,12 @@ exports.bulkDelete = async (req, res) => {
     const { ids } = req.body;
     if (!ids || !ids.length) return res.status(400).json({ error: 'No contact IDs provided' });
 
-    const companyFilter = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : { [Op.in]: await getVisibleCompanyIds(SmsUser, req.user) };
+    const tenantFilter = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : { [Op.in]: await getVisibleTenantIds(SmsUser, req.user) };
 
     const deleted = await SmsContact.destroy({
-      where: { id: { [Op.in]: ids }, companyId: companyFilter },
+      where: { id: { [Op.in]: ids }, tenantId: tenantFilter },
     });
     res.json({ message: `${deleted} contacts deleted`, deleted });
   } catch (err) {
@@ -197,11 +194,11 @@ exports.bulkDelete = async (req, res) => {
 // Blocklist
 exports.getBlocklist = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.query.companyId || req.user.companyId)
-      : { [Op.in]: await getVisibleCompanyIds(SmsUser, req.user) };
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.query.tenantId || req.user.tenantId)
+      : { [Op.in]: await getVisibleTenantIds(SmsUser, req.user) };
 
-    const blocklist = await SmsBlocklist.findAll({ where: { companyId }, order: [['createdAt', 'DESC']] });
+    const blocklist = await SmsBlocklist.findAll({ where: { tenantId }, order: [['createdAt', 'DESC']] });
     res.json({ blocklist });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -210,15 +207,15 @@ exports.getBlocklist = async (req, res) => {
 
 exports.addToBlocklist = async (req, res) => {
   try {
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const { phone, reason } = req.body;
     if (!phone) return res.status(400).json({ error: 'Phone number is required' });
 
     const [record, created] = await SmsBlocklist.findOrCreate({
-      where: { companyId, phone },
+      where: { tenantId, phone },
       defaults: { reason },
     });
 
@@ -233,9 +230,9 @@ exports.bulkImportBlocklist = async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'CSV file is required' });
 
-    const companyId = req.user.role === 'super_admin'
-      ? (req.body.companyId || req.user.companyId)
-      : req.user.companyId;
+    const tenantId = req.user.role === 'super_admin'
+      ? (req.body.tenantId || req.user.tenantId)
+      : req.user.tenantId;
 
     const csvContent = req.file.buffer.toString('utf-8');
     const records = parse(csvContent, {
@@ -257,7 +254,7 @@ exports.bulkImportBlocklist = async (req, res) => {
         }
 
         const [, created] = await SmsBlocklist.findOrCreate({
-          where: { companyId, phone },
+          where: { tenantId, phone },
           defaults: { reason: row['Reason'] || row['reason'] || 'Bulk import' },
         });
         if (created) results.imported++;
@@ -282,8 +279,8 @@ exports.removeFromBlocklist = async (req, res) => {
     const record = await SmsBlocklist.findByPk(req.params.id);
     if (!record) return res.status(404).json({ error: 'Blocklist entry not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(SmsUser, req.user);
-      if (!visibleCompanyIds.includes(record.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(SmsUser, req.user);
+      if (!visibleTenantIds.includes(record.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }

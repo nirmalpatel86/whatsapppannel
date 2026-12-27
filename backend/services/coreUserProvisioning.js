@@ -59,24 +59,19 @@ async function getUserPortals(coreUserId) {
 
 /**
  * Loads (or, the first time this shared identity is used on a portal, auto-creates) the
- * portal-local profile row + company for a CoreUser — shared by every place that hands out
- * a portal-scoped session: each portal's own login, core login (picks a portal for the
+ * portal-local profile row for a CoreUser — shared by every place that hands out a
+ * portal-scoped session: each portal's own login, core login (picks a portal for the
  * person automatically) and switch-portal. Does NOT check PortalAccess — callers must have
  * already confirmed access before calling this.
+ *
+ * The new local row becomes its own tenant (tenantId = its own id) — see the
+ * "Remove the Company concept everywhere" plan.
  */
-async function provisionLocalProfile(coreUser, LocalUserModel, LocalCompanyModel) {
-  let localUser = await LocalUserModel.findOne({
-    where: { coreUserId: coreUser.id },
-    include: [{ model: LocalCompanyModel }],
-  });
+async function provisionLocalProfile(coreUser, LocalUserModel) {
+  let localUser = await LocalUserModel.findOne({ where: { coreUserId: coreUser.id } });
   if (!localUser) {
     localUser = await LocalUserModel.create({ coreUserId: coreUser.id });
-    const company = await LocalCompanyModel.create({
-      name: `${coreUser.name}'s Company`,
-      ownerId: localUser.id,
-    });
-    await localUser.update({ companyId: company.id });
-    localUser = await LocalUserModel.findByPk(localUser.id, { include: [{ model: LocalCompanyModel }] });
+    await localUser.update({ tenantId: localUser.id });
   }
   return localUser;
 }

@@ -7,7 +7,7 @@ const WhatsappAccount = sequelize.define('WhatsappAccount', {
     primaryKey: true,
     autoIncrement: true,
   },
-  companyId: {
+  tenantId: {
     type: DataTypes.INTEGER,
     allowNull: false,
   },

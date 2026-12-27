@@ -1,13 +1,13 @@
 const { Message, WhatsappAccount, Contact, User, ConnectionLog, sequelize } = require('../models');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../utils/scopeHelper');
 
-const scopedCompanyFilter = async (req) => {
+const scopedTenantFilter = async (req) => {
   if (req.user.role === 'super_admin') {
-    return { companyId: req.query.companyId || req.user.companyId };
+    return { tenantId: req.query.tenantId || req.user.tenantId };
   }
   if (req.user.role === 'admin' || req.user.role === 'reseller') {
-    return { companyId: { [Op.in]: await getVisibleCompanyIds(User, req.user) } };
+    return { tenantId: { [Op.in]: await getVisibleTenantIds(User, req.user) } };
   }
   const accountIds = (await WhatsappAccount.findAll({
     where: { createdBy: req.user.id }, attributes: ['id'], raw: true,
@@ -19,7 +19,7 @@ exports.deliveryReport = async (req, res) => {
   try {
     const { whatsappAccountId, status, direction, search, from, to, page = 1, limit = 50 } = req.query;
 
-    const where = { ...(await scopedCompanyFilter(req)) };
+    const where = { ...(await scopedTenantFilter(req)) };
     if (whatsappAccountId) where.whatsappAccountId = whatsappAccountId;
     if (status) where.status = status;
     if (direction) where.direction = direction;
@@ -60,7 +60,7 @@ exports.deliveryReport = async (req, res) => {
 exports.usageReport = async (req, res) => {
   try {
     const { days = 30 } = req.query;
-    const where = { ...(await scopedCompanyFilter(req)) };
+    const where = { ...(await scopedTenantFilter(req)) };
     const since = new Date();
     since.setDate(since.getDate() - parseInt(days));
     where.timestamp = { [Op.gte]: since };
@@ -99,7 +99,7 @@ exports.usageReport = async (req, res) => {
 exports.connectionReport = async (req, res) => {
   try {
     const { whatsappAccountId, page = 1, limit = 50 } = req.query;
-    const where = { ...(await scopedCompanyFilter(req)) };
+    const where = { ...(await scopedTenantFilter(req)) };
     if (whatsappAccountId) where.whatsappAccountId = whatsappAccountId;
 
     const result = await ConnectionLog.findAndCountAll({

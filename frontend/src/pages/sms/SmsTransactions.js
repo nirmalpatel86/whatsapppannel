@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
 import alert from '../../utils/alert';
 import { FiCreditCard, FiArrowUp, FiArrowDown, FiFilter } from 'react-icons/fi';
+import Pagination from '../../components/Pagination';
 
 const ACCENT = '#3B82F6';
 
@@ -10,6 +11,7 @@ const SmsTransactions = () => {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
   const [typeFilter, setTypeFilter] = useState('');
 
   const fetchTransactions = useCallback(async () => {
@@ -18,8 +20,9 @@ const SmsTransactions = () => {
       const params = { page, limit: 25 };
       if (typeFilter) params.type = typeFilter;
       const res = await api.get('/sms/transactions', { params });
-      setTransactions(res.data.transactions);
+      setTransactions(res.data.rows || []);
       setTotalPages(res.data.totalPages || 1);
+      setTotal(res.data.total || 0);
     } catch (err) {
       alert.error('Failed to load transactions');
     } finally {
@@ -105,13 +108,7 @@ const SmsTransactions = () => {
         )}
       </div>
 
-      {totalPages > 1 && (
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginTop: 16 }}>
-          <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} style={styles.pageBtn}>Prev</button>
-          <span style={{ padding: '8px 16px', color: '#6b7280', fontSize: 15 }}>Page {page} of {totalPages}</span>
-          <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages} style={styles.pageBtn}>Next</button>
-        </div>
-      )}
+      <Pagination page={page} totalPages={totalPages} total={total} limit={25} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };

@@ -1,33 +1,57 @@
-const { BmUser, BmCompany, BmImpersonationLog } = require('../../models/bulkmail');
+const { BmUser, BmImpersonationLog } = require('../../models/bulkmail');
 const { CoreUser } = require('../../models/core');
 const { Op } = require('sequelize');
-const { getVisibleCompanyIds } = require('../../utils/scopeHelper');
+const { getVisibleTenantIds } = require('../../utils/scopeHelper');
 const { findOrCreateCoreUserForPortal } = require('../../services/coreUserProvisioning');
 const { batchLoadIdentities, mergeForResponse, setPortalActive } = require('../../services/coreIdentity');
 const jwt = require('jsonwebtoken');
+const { parsePagination, paginated } = require('../../utils/pagination');
 
 const PORTAL = 'bulkmail';
-// Roles that own their own tenant space and therefore get a dedicated Company at creation.
-const OWNS_COMPANY_ROLES = ['super_admin', 'admin', 'reseller'];
+// Roles that own their own tenant space (their own tenantId === their own id).
+const OWNS_TENANT_ROLES = ['super_admin', 'admin', 'reseller'];
 const PHONE_REGEX = /^\d{12}$/;
 const ROLE_RANK = { super_admin: 4, admin: 3, reseller: 2, user: 1 };
 
 exports.list = async (req, res) => {
   try {
+    const { search, role, tenantId: tenantFilter } = req.query;
     let where = {};
     if (req.user.role === 'super_admin') {
-      if (req.query.companyId) where.companyId = req.query.companyId;
+      if (req.query.tenantId) where.tenantId = req.query.tenantId;
     } else {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      where.companyId = { [Op.in]: visibleCompanyIds };
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      where.tenantId = { [Op.in]: visibleTenantIds };
     }
-    const rows = await BmUser.findAll({ where, include: [{ model: BmCompany }] });
+    const rows = await BmUser.findAll({ where });
     const identities = await batchLoadIdentities(rows.map((r) => r.coreUserId), PORTAL);
-    const users = rows.map((r) => {
-      const identity = identities.get(r.coreUserId);
-      return identity ? mergeForResponse(r, identity) : r.toJSON();
-    });
-    res.json({ users });
+    const allUsers = rows
+      .map((r) => {
+        const identity = identities.get(r.coreUserId);
+        return identity ? mergeForResponse(r, identity) : r.toJSON();
+      })
+      .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+    // The reseller dropdown always lists every reseller this request can see,
+    // independent of the current role/search filters below.
+    const resellers = allUsers.filter((u) => u.role === 'reseller').map((u) => ({ id: u.id, tenantId: u.tenantId, name: u.name }));
+
+    // name/phone/email/role live on CoreUser (a different database), merged in-memory
+    // above, so these filters are applied here rather than in the BmUser WHERE clause.
+    let users = allUsers;
+    if (role) users = users.filter((u) => u.role === role);
+    if (tenantFilter) users = users.filter((u) => String(u.tenantId) === String(tenantFilter));
+    if (search) {
+      const q = search.toLowerCase();
+      users = users.filter((u) =>
+        (u.name || '').toLowerCase().includes(q) ||
+        (u.phone || '').includes(q) ||
+        (u.email || '').toLowerCase().includes(q));
+    }
+
+    const pagination = parsePagination(req.query);
+    const page = users.slice(pagination.offset, pagination.offset + pagination.limit);
+    res.json({ ...paginated(page, users.length, pagination), resellers });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -35,7 +59,7 @@ exports.list = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const { name, phone, email, password, role, companyName } = req.body;
+    const { name, phone, email, password, role } = req.body;
     if (!phone) return res.status(400).json({ error: 'Phone number is required' });
     if (!PHONE_REGEX.test(phone)) {
       return res.status(400).json({ error: 'Mobile number must be exactly 12 digits (country code + number)' });
@@ -58,16 +82,12 @@ exports.create = async (req, res) => {
 
     const user = await BmUser.create({ coreUserId: coreUser.id });
 
-    if (OWNS_COMPANY_ROLES.includes(targetRole)) {
+    if (OWNS_TENANT_ROLES.includes(targetRole)) {
       // Each reseller/admin gets their own isolated tenant space — never shared with siblings.
-      const company = await BmCompany.create({
-        name: companyName || `${name}'s Company`,
-        ownerId: user.id,
-      });
-      await user.update({ companyId: company.id });
+      await user.update({ tenantId: user.id });
     } else {
-      const companyId = canSetRole ? (req.body.companyId || req.user.companyId) : req.user.companyId;
-      await user.update({ companyId });
+      const tenantId = canSetRole ? (req.body.tenantId || req.user.tenantId) : req.user.tenantId;
+      await user.update({ tenantId });
     }
 
     const identities = await batchLoadIdentities([coreUser.id], PORTAL);
@@ -81,9 +101,11 @@ exports.update = async (req, res) => {
   try {
     const user = await BmUser.findByPk(req.params.id);
     if (!user) return res.status(404).json({ error: 'User not found' });
+
+    let visibleTenantIds = null;
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(user.companyId)) {
+      visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(user.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -92,9 +114,22 @@ exports.update = async (req, res) => {
     if (!coreUser) return res.status(400).json({ error: 'This user has no linked core identity' });
 
     const canSetRole = ['super_admin', 'admin'].includes(req.user.role);
-    const { name, phone, email, isActive, role, password, maxUsers } = req.body;
+    const { name, phone, email, isActive, role, password, maxUsers, tenantId } = req.body;
     if (phone && !PHONE_REGEX.test(phone)) {
       return res.status(400).json({ error: 'Mobile number must be exactly 12 digits (country code + number)' });
+    }
+
+    // Lets an admin move a plain user between resellers (or back under themselves) by
+    // reassigning which tenant they belong to — only within the admin's own visible
+    // tenant tree, never to a tenant outside it.
+    if (canSetRole && tenantId !== undefined && tenantId !== null && Number(tenantId) !== user.tenantId) {
+      const targetTenantId = Number(tenantId);
+      if (visibleTenantIds && !visibleTenantIds.includes(targetTenantId)) {
+        return res.status(403).json({ error: 'You can only reassign to a reseller within your own hierarchy' });
+      }
+      const targetTenant = await BmUser.findByPk(targetTenantId);
+      if (!targetTenant) return res.status(400).json({ error: 'Target reseller/tenant not found' });
+      await user.update({ tenantId: targetTenantId });
     }
 
     await coreUser.update({
@@ -138,8 +173,8 @@ exports.impersonate = async (req, res) => {
       return res.status(403).json({ error: 'Target account is deactivated' });
     }
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(target.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(target.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }
@@ -148,14 +183,14 @@ exports.impersonate = async (req, res) => {
       actorId: req.user.id,
       actorRole: req.user.role,
       targetUserId: target.id,
-      companyId: target.companyId,
+      tenantId: target.tenantId,
     });
 
     const token = jwt.sign(
       {
         id: target.id,
         role: targetRole,
-        companyId: target.companyId,
+        tenantId: target.tenantId,
         coreUserId: target.coreUserId,
         service: 'bulkmail',
         impersonatedBy: req.user.id,
@@ -176,8 +211,8 @@ exports.remove = async (req, res) => {
     const user = await BmUser.findByPk(req.params.id);
     if (!user) return res.status(404).json({ error: 'User not found' });
     if (req.user.role !== 'super_admin') {
-      const visibleCompanyIds = await getVisibleCompanyIds(BmUser, req.user);
-      if (!visibleCompanyIds.includes(user.companyId)) {
+      const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
+      if (!visibleTenantIds.includes(user.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
     }

@@ -70,8 +70,8 @@ exports.sendMessage = async (req, res) => {
 
     const normalizedTo = String(to).replace(/\D/g, '');
     const [blocked, dndContact] = await Promise.all([
-      SmsBlocklist.findOne({ where: { companyId: apiKeyRecord.companyId, phone: normalizedTo } }),
-      SmsContact.findOne({ where: { companyId: apiKeyRecord.companyId, phone: normalizedTo, [Op.or]: [{ isDnd: true }, { isBlocked: true }] } }),
+      SmsBlocklist.findOne({ where: { tenantId: apiKeyRecord.tenantId, phone: normalizedTo } }),
+      SmsContact.findOne({ where: { tenantId: apiKeyRecord.tenantId, phone: normalizedTo, [Op.or]: [{ isDnd: true }, { isBlocked: true }] } }),
     ]);
     if (blocked || dndContact) {
       return res.status(403).json({ success: false, error: 'Recipient is on the DND/blocklist' });

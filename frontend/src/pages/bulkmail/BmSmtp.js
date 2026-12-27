@@ -1,27 +1,27 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import api from '../../services/api';
 import alert from '../../utils/alert';
 import { FiPlus, FiX, FiEdit2, FiTrash2, FiServer } from 'react-icons/fi';
+import usePaginatedList from '../../hooks/usePaginatedList';
+import Pagination from '../../components/Pagination';
 
 const ACCENT = '#3B82F6';
 
 const BmSmtp = () => {
-  const [servers, setServers] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [editServer, setEditServer] = useState(null);
   const [form, setForm] = useState({ host: '', port: 587, username: '', password: '', secure: 'tls', userId: '', type: 'general', maxPerHour: 100 });
   const [editForm, setEditForm] = useState({ host: '', port: 587, username: '', password: '', secure: 'tls', userId: '', type: 'general', maxPerHour: 100 });
 
-  const fetchServers = useCallback(async () => {
-    try {
-      const res = await api.get('/bulkmail/smtp');
-      setServers(res.data.servers || []);
-    } catch { alert.error('Failed to load SMTP servers'); }
-    finally { setLoading(false); }
+  const fetchServers = useCallback(async (params) => {
+    const res = await api.get('/bulkmail/smtp', { params });
+    return res.data;
   }, []);
 
-  useEffect(() => { fetchServers(); }, [fetchServers]);
+  const {
+    rows: servers, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchServers, { initialFilters: { search: '', type: '', status: '' } });
 
   const createServer = async () => {
     if (!form.host.trim() || !form.username.trim()) { alert.error('Host and username are required'); return; }
@@ -30,7 +30,7 @@ const BmSmtp = () => {
       alert.success('SMTP server added');
       setShowCreate(false);
       setForm({ host: '', port: 587, username: '', password: '', secure: 'tls', userId: '', type: 'general', maxPerHour: 100 });
-      fetchServers();
+      reload();
     } catch (err) { alert.error(err.response?.data?.error || 'Failed to create'); }
   };
 
@@ -47,13 +47,13 @@ const BmSmtp = () => {
       await api.put(`/bulkmail/smtp/${editServer.id}`, data);
       alert.success('SMTP server updated');
       setEditServer(null);
-      fetchServers();
+      reload();
     } catch (err) { alert.error(err.response?.data?.error || 'Failed to update'); }
   };
 
   const deleteServer = async (id) => {
     if (!window.confirm('Delete this SMTP server?')) return;
-    try { await api.delete(`/bulkmail/smtp/${id}`); alert.success('Deleted'); fetchServers(); }
+    try { await api.delete(`/bulkmail/smtp/${id}`); alert.success('Deleted'); reload(); }
     catch { alert.error('Failed to delete'); }
   };
 
@@ -66,7 +66,7 @@ const BmSmtp = () => {
     }
   };
 
-  if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
+  if (loading && servers.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   const renderForm = (f, setF) => (
     <div style={styles.formGrid}>
@@ -130,9 +130,32 @@ const BmSmtp = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>SMTP Servers</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{servers.length} servers configured</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} servers</p>
         </div>
         <button onClick={() => setShowCreate(true)} style={styles.primaryBtn}><FiPlus size={18} /> Add SMTP</button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search host, username or user id"
+          style={{ ...styles.input, maxWidth: 260 }}
+        />
+        <select value={filters.type} onChange={e => setFilters({ ...filters, type: e.target.value })} style={{ ...styles.input, maxWidth: 180 }}>
+          <option value="">All Types</option>
+          <option value="sendgrid">Send Grid</option>
+          <option value="sendclean">Send Clean</option>
+          <option value="general">General SMTP</option>
+        </select>
+        <select value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value })} style={{ ...styles.input, maxWidth: 160 }}>
+          <option value="">All Status</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+        {(filters.search || filters.type || filters.status) && (
+          <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>
+        )}
       </div>
 
       {showCreate && (
@@ -200,13 +223,17 @@ const BmSmtp = () => {
         ))}
       </div>
 
-      {servers.length === 0 && !showCreate && (
+      {total === 0 && !showCreate && (
         <div style={{ textAlign: 'center', padding: 60, color: '#9ca3af' }}>
           <FiServer size={48} style={{ opacity: 0.3, marginBottom: 12 }} />
           <h3 style={{ color: '#6b7280', margin: '0 0 8px' }}>No SMTP servers</h3>
-          <p style={{ margin: 0, fontSize: 16 }}>Add an SMTP server to start sending emails.</p>
+          <p style={{ margin: 0, fontSize: 16 }}>
+            {filters.search || filters.type || filters.status ? 'No SMTP servers match these filters.' : 'Add an SMTP server to start sending emails.'}
+          </p>
         </div>
       )}
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };
