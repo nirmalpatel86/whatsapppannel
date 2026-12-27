@@ -1,31 +1,35 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
 import alert from '../../utils/alert';
 import { FiBarChart2, FiMail, FiEye, FiMousePointer, FiAlertCircle, FiFilter, FiDownload } from 'react-icons/fi';
+import usePaginatedList from '../../hooks/usePaginatedList';
+import Pagination from '../../components/Pagination';
 
 const ACCENT = '#3B82F6';
 
 const BmReports = () => {
-  const [report, setReport] = useState(null);
-  const [campaigns, setCampaigns] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState({ campaignId: '', startDate: '', endDate: '' });
+  const [campaignList, setCampaignList] = useState([]);
+  const [summary, setSummary] = useState({});
+
+  const fetchReport = useCallback(async (params) => {
+    const res = await api.get('/bulkmail/reports', { params });
+    setSummary(res.data.summary || {});
+    return res.data;
+  }, []);
+
+  const {
+    rows: campaignStats, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading,
+  } = usePaginatedList(fetchReport, { initialFilters: { search: '', campaignId: '', startDate: '', endDate: '' } });
 
   useEffect(() => {
-    Promise.all([
-      api.get('/bulkmail/reports', { params: { campaignId: filter.campaignId || undefined, startDate: filter.startDate || undefined, endDate: filter.endDate || undefined } }),
-      api.get('/bulkmail/campaigns'),
-    ]).then(([rRes, cRes]) => {
-      setReport(rRes.data);
-      setCampaigns(cRes.data.campaigns || []);
-    }).catch(() => alert.error('Failed to load report'))
-    .finally(() => setLoading(false));
-  }, [filter]);
+    api.get('/bulkmail/campaigns', { params: { limit: 1000 } }).then((res) => setCampaignList(res.data.rows || [])).catch(() => {});
+  }, []);
 
   const exportCsv = () => {
-    if (!report?.campaignStats?.length) { alert.error('No data to export'); return; }
+    if (!campaignStats.length) { alert.error('No data to export'); return; }
     const rows = [['Campaign', 'Sent', 'Delivered', 'Opened', 'Clicked', 'Bounced', 'Unsubscribed', 'Open Rate', 'Click Rate']];
-    report.campaignStats.forEach(c => {
+    campaignStats.forEach(c => {
       rows.push([c.name, c.sent, c.delivered, c.opened, c.clicked, c.bounced, c.unsubscribed,
         `${c.sent > 0 ? ((c.opened / c.sent) * 100).toFixed(1) : 0}%`,
         `${c.sent > 0 ? ((c.clicked / c.sent) * 100).toFixed(1) : 0}%`,
@@ -36,9 +40,7 @@ const BmReports = () => {
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'bulkmail_report.csv'; a.click(); URL.revokeObjectURL(url);
   };
 
-  if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
-
-  const summary = report?.summary || {};
+  if (loading && campaignStats.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
     <div style={{ padding: '24px 28px' }}>
@@ -52,14 +54,15 @@ const BmReports = () => {
 
       <div style={styles.filterBar}>
         <FiFilter size={16} color="#9ca3af" />
-        <select value={filter.campaignId} onChange={e => setFilter({ ...filter, campaignId: e.target.value })} style={styles.filterSelect}>
+        <input value={filters.search} onChange={e => setFilters({ ...filters, search: e.target.value })} placeholder="Search campaign name..." style={styles.filterSelect} />
+        <select value={filters.campaignId} onChange={e => setFilters({ ...filters, campaignId: e.target.value })} style={styles.filterSelect}>
           <option value="">All Campaigns</option>
-          {campaigns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {campaignList.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <input type="date" value={filter.startDate} onChange={e => setFilter({ ...filter, startDate: e.target.value })} style={styles.filterSelect} />
-        <input type="date" value={filter.endDate} onChange={e => setFilter({ ...filter, endDate: e.target.value })} style={styles.filterSelect} />
-        {(filter.campaignId || filter.startDate || filter.endDate) && (
-          <button onClick={() => setFilter({ campaignId: '', startDate: '', endDate: '' })} style={styles.clearBtn}>Clear</button>
+        <input type="date" value={filters.startDate} onChange={e => setFilters({ ...filters, startDate: e.target.value })} style={styles.filterSelect} />
+        <input type="date" value={filters.endDate} onChange={e => setFilters({ ...filters, endDate: e.target.value })} style={styles.filterSelect} />
+        {(filters.search || filters.campaignId || filters.startDate || filters.endDate) && (
+          <button onClick={resetFilters} style={styles.clearBtn}>Clear</button>
         )}
       </div>
 
@@ -88,7 +91,7 @@ const BmReports = () => {
             </tr>
           </thead>
           <tbody>
-            {(report?.campaignStats || []).map(c => {
+            {campaignStats.map(c => {
               const openRate = c.sent > 0 ? ((c.opened / c.sent) * 100).toFixed(1) : '0.0';
               const clickRate = c.sent > 0 ? ((c.clicked / c.sent) * 100).toFixed(1) : '0.0';
               return (
@@ -120,13 +123,15 @@ const BmReports = () => {
             })}
           </tbody>
         </table>
-        {(!report?.campaignStats || report.campaignStats.length === 0) && (
+        {total === 0 && (
           <div style={{ padding: 48, textAlign: 'center', color: '#9ca3af' }}>
             <FiBarChart2 size={36} style={{ opacity: 0.3, marginBottom: 8 }} />
             <p style={{ margin: 0, fontWeight: 500, color: '#6b7280' }}>No campaign data available</p>
           </div>
         )}
       </div>
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };

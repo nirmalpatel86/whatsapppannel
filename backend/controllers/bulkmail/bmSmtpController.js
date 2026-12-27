@@ -3,17 +3,37 @@ const nodemailer = require('nodemailer');
 const { Op } = require('sequelize');
 const { getVisibleTenantIds } = require('../../utils/scopeHelper');
 const { batchLoadIdentities, mergeForResponse } = require('../../services/coreIdentity');
+const { parsePagination, paginated } = require('../../utils/pagination');
 
 const PORTAL = 'bulkmail';
 const CATEGORIES = ['api', 'quick', 'campaign'];
 
 exports.list = async (req, res) => {
   try {
+    const { search, type, status } = req.query;
     const tenantId = req.user.role === 'super_admin'
       ? (req.query.tenantId || req.user.tenantId)
       : { [Op.in]: await getVisibleTenantIds(BmUser, req.user) };
-    const servers = await BmSmtp.findAll({ where: { tenantId } });
-    res.json({ servers });
+
+    const where = { tenantId };
+    if (type) where.type = type;
+    if (status) where.isActive = status === 'active';
+    if (search) {
+      where[Op.or] = [
+        { host: { [Op.like]: `%${search}%` } },
+        { username: { [Op.like]: `%${search}%` } },
+        { userId: { [Op.like]: `%${search}%` } },
+      ];
+    }
+
+    const pagination = parsePagination(req.query);
+    const { rows: servers, count } = await BmSmtp.findAndCountAll({
+      where,
+      order: [['createdAt', 'DESC']],
+      limit: pagination.limit,
+      offset: pagination.offset,
+    });
+    res.json(paginated(servers, count, pagination));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -138,6 +158,7 @@ exports.remove = async (req, res) => {
 // each other's users, resellers or SMTP servers.
 exports.listAssignments = async (req, res) => {
   try {
+    const { search, role, tenantId: tenantFilter } = req.query;
     const tenantIds = req.user.role === 'super_admin' ? null : await getVisibleTenantIds(BmUser, req.user);
 
     const userWhere = {};
@@ -147,13 +168,26 @@ exports.listAssignments = async (req, res) => {
       attributes: ['id', 'tenantId', 'perHrLimit', 'coreUserId'],
     });
     const identities = await batchLoadIdentities(rows.map((r) => r.coreUserId), PORTAL);
-    const users = rows
+    const allUsers = rows
       .map((r) => {
         const identity = identities.get(r.coreUserId);
         return identity ? mergeForResponse(r, identity) : null;
       })
       .filter((u) => u && ['reseller', 'user'].includes(u.role))
       .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+    const resellers = allUsers.filter((u) => u.role === 'reseller').map((u) => ({ id: u.id, tenantId: u.tenantId, name: u.name }));
+
+    let users = allUsers;
+    if (role) users = users.filter((u) => u.role === role);
+    if (tenantFilter) users = users.filter((u) => String(u.tenantId) === String(tenantFilter));
+    if (search) {
+      const q = search.toLowerCase();
+      users = users.filter((u) =>
+        (u.name || '').toLowerCase().includes(q) ||
+        (u.phone || '').includes(q) ||
+        (u.email || '').toLowerCase().includes(q));
+    }
 
     const smtpWhere = tenantIds ? { tenantId: { [Op.in]: tenantIds } } : {};
     const servers = await BmSmtp.findAll({
@@ -171,13 +205,17 @@ exports.listAssignments = async (req, res) => {
       byUser[a.userId][a.category].push(a.smtpId);
     }
 
+    const pagination = parsePagination(req.query);
+    const pagedUsers = users.slice(pagination.offset, pagination.offset + pagination.limit);
+
     res.json({
-      servers,
-      users: users.map((u) => ({
+      ...paginated(pagedUsers.map((u) => ({
         ...u,
         assignments: byUser[u.id] || { api: [], quick: [], campaign: [] },
-      })),
-    });
+      })), users.length, pagination),
+      servers,
+      resellers,
+    }); // `rows` holds the current page of users; `servers`/`resellers` are always complete, never paginated
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

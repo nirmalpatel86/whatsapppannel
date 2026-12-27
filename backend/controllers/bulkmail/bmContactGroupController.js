@@ -1,15 +1,24 @@
 const { BmContactGroup, BmContact, BmUser, bulkmailSequelize } = require('../../models/bulkmail');
 const { Op } = require('sequelize');
 const { getVisibleTenantIds } = require('../../utils/scopeHelper');
+const { parsePagination, paginated } = require('../../utils/pagination');
 
 exports.list = async (req, res) => {
   try {
+    const { search } = req.query;
     const tenantId = req.user.role === 'super_admin'
       ? (req.query.tenantId || req.user.tenantId)
       : { [Op.in]: await getVisibleTenantIds(BmUser, req.user) };
-    const groups = await BmContactGroup.findAll({
-      where: { tenantId },
+
+    const where = { tenantId };
+    if (search) where.name = { [Op.like]: `%${search}%` };
+
+    const pagination = parsePagination(req.query);
+    const { rows: groups, count } = await BmContactGroup.findAndCountAll({
+      where,
       order: [['createdAt', 'DESC']],
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
 
     const groupIds = groups.map(g => g.id);
@@ -23,9 +32,7 @@ exports.list = async (req, res) => {
       : [];
     const countByGroup = Object.fromEntries(counts.map(c => [c.groupId, parseInt(c.count, 10)]));
 
-    res.json({
-      groups: groups.map(g => ({ ...g.toJSON(), memberCount: countByGroup[g.id] || 0 })),
-    });
+    res.json(paginated(groups.map(g => ({ ...g.toJSON(), memberCount: countByGroup[g.id] || 0 })), count, pagination));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

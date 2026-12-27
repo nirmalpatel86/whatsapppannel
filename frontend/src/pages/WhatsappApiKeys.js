@@ -3,34 +3,33 @@ import api from '../services/api';
 import alert from '../utils/alert';
 import { FiPlus, FiTrash2, FiKey, FiCopy, FiEye, FiEyeOff } from 'react-icons/fi';
 import ApiDocCard from '../components/ApiDocCard';
+import usePaginatedList from '../hooks/usePaginatedList';
+import Pagination from '../components/Pagination';
 
 const ACCENT = '#e8b931';
 const API_BASE = process.env.REACT_APP_API_URL || 'http://localhost:4001/api';
 
 const WhatsappApiKeys = () => {
-  const [keys, setKeys] = useState([]);
   const [accounts, setAccounts] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ name: '', whatsappAccountId: '' });
   const [visibleKeys, setVisibleKeys] = useState(new Set());
 
-  const fetchKeys = useCallback(async () => {
-    try {
-      const res = await api.get('/whatsapp/api-keys');
-      setKeys(res.data.apiKeys || []);
-    } catch { alert.error('Failed to load API keys'); }
-    finally { setLoading(false); }
+  const fetchKeys = useCallback(async (params) => {
+    const res = await api.get('/whatsapp/api-keys', { params });
+    return res.data;
   }, []);
 
-  const fetchAccounts = useCallback(async () => {
-    try {
-      const res = await api.get('/whatsapp/accounts');
-      setAccounts(res.data.accounts || []);
-    } catch { /* ignore */ }
-  }, []);
+  const {
+    rows: keys, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchKeys, { initialFilters: { search: '' } });
 
-  useEffect(() => { fetchKeys(); fetchAccounts(); }, [fetchKeys, fetchAccounts]);
+  useEffect(() => {
+    api.get('/whatsapp/accounts', { params: { limit: 1000 } })
+      .then(res => setAccounts(res.data.rows || []))
+      .catch(() => {});
+  }, []);
 
   const createKey = async () => {
     if (!form.name.trim()) { alert.error('Name is required'); return; }
@@ -42,18 +41,18 @@ const WhatsappApiKeys = () => {
       alert.success('API key created');
       setShowCreate(false);
       setForm({ name: '', whatsappAccountId: '' });
-      fetchKeys();
+      reload();
     } catch (err) { alert.error(err.response?.data?.error || 'Failed to create'); }
   };
 
   const deleteKey = async (id) => {
     if (!window.confirm('Delete this API key? This cannot be undone.')) return;
-    try { await api.delete(`/whatsapp/api-keys/${id}`); alert.success('Key deleted'); fetchKeys(); }
+    try { await api.delete(`/whatsapp/api-keys/${id}`); alert.success('Key deleted'); reload(); }
     catch { alert.error('Failed to delete'); }
   };
 
   const toggleActive = async (id, isActive) => {
-    try { await api.put(`/whatsapp/api-keys/${id}`, { isActive: !isActive }); alert.success(isActive ? 'Key deactivated' : 'Key activated'); fetchKeys(); }
+    try { await api.put(`/whatsapp/api-keys/${id}`, { isActive: !isActive }); alert.success(isActive ? 'Key deactivated' : 'Key activated'); reload(); }
     catch { alert.error('Failed to update'); }
   };
 
@@ -70,16 +69,28 @@ const WhatsappApiKeys = () => {
     });
   };
 
-  if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
+  if (loading && keys.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
     <div style={{ padding: '24px 28px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>WhatsApp API Keys</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{keys.length} keys</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} keys</p>
         </div>
         <button onClick={() => setShowCreate(true)} style={styles.primaryBtn}><FiPlus size={18} /> Generate Key</button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search by name..."
+          style={{ ...styles.input, maxWidth: 240 }}
+        />
+        {filters.search && (
+          <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>
+        )}
       </div>
 
       {showCreate && (
@@ -149,9 +160,11 @@ const WhatsappApiKeys = () => {
         <div style={{ textAlign: 'center', padding: 60, color: '#9ca3af' }}>
           <FiKey size={48} style={{ opacity: 0.3, marginBottom: 12 }} />
           <h3 style={{ color: '#6b7280', margin: '0 0 8px' }}>No API keys</h3>
-          <p style={{ margin: 0, fontSize: 16 }}>Generate an API key to send WhatsApp messages from your own apps.</p>
+          <p style={{ margin: 0, fontSize: 16 }}>{filters.search ? 'No API keys match this search.' : 'Generate an API key to send WhatsApp messages from your own apps.'}</p>
         </div>
       )}
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
 
       <div style={{ marginTop: 28 }}>
         <ApiDocCard

@@ -1,4 +1,6 @@
 const { SmsRoute } = require('../../models/sms');
+const { Op } = require('sequelize');
+const { parsePagination, paginated } = require('../../utils/pagination');
 
 // Static — every client's carrier/SMSC is told to point its DLR callback at this one
 // shared URL; SmsCampaignMessage.providerMessageId is what disambiguates the message.
@@ -9,11 +11,20 @@ exports.dlrInfo = (req, res) => {
 
 exports.list = async (req, res) => {
   try {
+    const { search } = req.query;
     const where = {};
     if (req.query.routeType) where.routeType = req.query.routeType;
     if (req.query.isActive !== undefined) where.isActive = req.query.isActive === 'true';
-    const routes = await SmsRoute.findAll({ where, order: [['createdAt', 'DESC']] });
-    res.json({ routes });
+    if (search) where.name = { [Op.like]: `%${search}%` };
+
+    const pagination = parsePagination(req.query);
+    const { rows: routes, count } = await SmsRoute.findAndCountAll({
+      where,
+      order: [['createdAt', 'DESC']],
+      limit: pagination.limit,
+      offset: pagination.offset,
+    });
+    res.json(paginated(routes, count, pagination));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

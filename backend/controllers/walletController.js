@@ -4,6 +4,7 @@ const walletService = require('../services/walletService');
 const { Op } = require('sequelize');
 const { getVisibleTenantIds } = require('../utils/scopeHelper');
 const { batchLoadIdentities, mergeForResponse } = require('../services/coreIdentity');
+const { parsePagination, paginated } = require('../utils/pagination');
 
 const PORTAL = 'whatsapp';
 
@@ -80,7 +81,7 @@ exports.recharge = async (req, res) => {
 exports.getTransactions = async (req, res) => {
   try {
     const { userId } = req.params;
-    const { page = 1, limit = 50, type, startDate, endDate } = req.query;
+    const { type, startDate, endDate } = req.query;
 
     // Determine target user
     let targetUserId = userId || req.user.id;
@@ -107,23 +108,18 @@ exports.getTransactions = async (req, res) => {
       if (endDate) where.createdAt[Op.lte] = new Date(endDate);
     }
 
-    const transactions = await Transaction.findAndCountAll({
+    const pagination = parsePagination(req.query, { defaultLimit: 50 });
+    const { rows: transactions, count } = await Transaction.findAndCountAll({
       where,
       include: [
         { model: CoreUser, as: 'performer', attributes: ['id', 'name', 'email', 'role'] },
       ],
       order: [['createdAt', 'DESC']],
-      limit: parseInt(limit),
-      offset: (parseInt(page) - 1) * parseInt(limit),
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
 
-    res.json({
-      transactions: transactions.rows,
-      total: transactions.count,
-      page: parseInt(page),
-      totalPages: Math.ceil(transactions.count / parseInt(limit)),
-      wallet,
-    });
+    res.json({ ...paginated(transactions, count, pagination), wallet });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -2,32 +2,30 @@ import { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
 import alert from '../../utils/alert';
 import { FiPlus, FiTrash2, FiEdit2, FiX, FiWifi, FiCopy } from 'react-icons/fi';
+import usePaginatedList from '../../hooks/usePaginatedList';
+import Pagination from '../../components/Pagination';
 
 const ACCENT = '#3B82F6';
 
 const SmsRoutes = () => {
-  const [routes, setRoutes] = useState([]);
   const [showCreate, setShowCreate] = useState(false);
   const [editItem, setEditItem] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [dlrWebhookUrl, setDlrWebhookUrl] = useState('');
   const [form, setForm] = useState({ name: '', routeType: 'transactional', smscId: '', apiUrl: '', apiUsername: '', apiPassword: '', dlrUrl: '', dlrIdRegex: '', costPerSms: '0' });
 
-  const fetchRoutes = useCallback(async () => {
-    try {
-      const res = await api.get('/sms/routes');
-      setRoutes(res.data.routes);
-    } catch (err) {
-      alert.error('Failed to load routes');
-    } finally {
-      setLoading(false);
-    }
+  const fetchRoutes = useCallback(async (params) => {
+    const res = await api.get('/sms/routes', { params });
+    return res.data;
   }, []);
 
+  const {
+    rows: routes, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchRoutes, { initialFilters: { search: '' } });
+
   useEffect(() => {
-    fetchRoutes();
     api.get('/sms/routes/dlr-info').then(res => setDlrWebhookUrl(res.data.dlrWebhookUrl || '')).catch(() => {});
-  }, [fetchRoutes]);
+  }, []);
 
   const resetForm = () => setForm({ name: '', routeType: 'transactional', smscId: '', apiUrl: '', apiUsername: '', apiPassword: '', dlrUrl: '', dlrIdRegex: '', costPerSms: '0' });
 
@@ -38,7 +36,7 @@ const SmsRoutes = () => {
       alert.success('Route created');
       setShowCreate(false);
       resetForm();
-      fetchRoutes();
+      reload();
     } catch (err) { alert.error(err.response?.data?.error || 'Failed to create'); }
   };
 
@@ -56,7 +54,7 @@ const SmsRoutes = () => {
       alert.success('Route updated');
       setEditItem(null);
       resetForm();
-      fetchRoutes();
+      reload();
     } catch (err) { alert.error(err.response?.data?.error || 'Failed to update'); }
   };
 
@@ -65,13 +63,13 @@ const SmsRoutes = () => {
     try {
       await api.delete(`/sms/routes/${id}`);
       alert.success('Route deleted');
-      fetchRoutes();
+      reload();
     } catch (err) { alert.error('Failed to delete'); }
   };
 
   const typeColors = { transactional: '#3B82F6', promotional: '#f59e0b', otp: '#22c55e', premium: '#8b5cf6' };
 
-  if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
+  if (loading && routes.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   const formPanel = (isEdit) => (
     <div style={styles.modalOverlay} onClick={() => { (isEdit ? setEditItem(null) : setShowCreate(false)); resetForm(); }}>
@@ -151,11 +149,23 @@ const SmsRoutes = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>SMS Routes</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{routes.length} routes configured</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} routes configured</p>
         </div>
         <button onClick={() => { setShowCreate(true); setEditItem(null); resetForm(); }} style={styles.primaryBtn}>
           <FiPlus size={18} /> Add Route
         </button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search routes..."
+          style={{ ...styles.input, maxWidth: 240 }}
+        />
+        {filters.search && (
+          <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>
+        )}
       </div>
 
       {showCreate && !editItem && formPanel(false)}
@@ -196,9 +206,11 @@ const SmsRoutes = () => {
         <div style={{ textAlign: 'center', padding: 60, color: '#9ca3af' }}>
           <FiWifi size={48} style={{ opacity: 0.3, marginBottom: 12 }} />
           <h3 style={{ color: '#6b7280', margin: '0 0 8px' }}>No routes configured</h3>
-          <p style={{ margin: 0, fontSize: 16 }}>Add an SMS gateway route to start sending messages.</p>
+          <p style={{ margin: 0, fontSize: 16 }}>{filters.search ? 'No routes match this search.' : 'Add an SMS gateway route to start sending messages.'}</p>
         </div>
       )}
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };

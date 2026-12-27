@@ -33,13 +33,13 @@ const SmsSendSms = () => {
 
   useEffect(() => {
     Promise.all([
-      api.get('/sms/sender-ids'),
-      api.get('/sms/routes'),
-      api.get('/sms/templates'),
+      api.get('/sms/sender-ids', { params: { limit: 1000 } }),
+      api.get('/sms/routes', { params: { limit: 1000 } }),
+      api.get('/sms/templates', { params: { limit: 1000 } }),
     ]).then(([sidRes, routeRes, tplRes]) => {
-      setSenderIds(sidRes.data.senderIds || []);
-      setRoutes(routeRes.data.routes || []);
-      setTemplates(tplRes.data.templates || []);
+      setSenderIds(sidRes.data.rows || []);
+      setRoutes(routeRes.data.rows || []);
+      setTemplates(tplRes.data.rows || []);
     }).catch(() => {});
   }, []);
 

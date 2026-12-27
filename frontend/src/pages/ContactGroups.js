@@ -2,11 +2,13 @@ import { useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import alert from '../utils/alert';
 import { FiPlus, FiTrash2, FiUsers, FiUserPlus, FiChevronDown, FiChevronUp, FiSearch, FiX } from 'react-icons/fi';
+import usePaginatedList from '../hooks/usePaginatedList';
+import Pagination from '../components/Pagination';
+
+const ACCENT = '#e8b931';
 
 const ContactGroups = () => {
-  const [groups, setGroups] = useState([]);
   const [contacts, setContacts] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [expandedGroup, setExpandedGroup] = useState(null);
   const [groupMembers, setGroupMembers] = useState([]);
@@ -15,27 +17,31 @@ const ContactGroups = () => {
   const [selectedContacts, setSelectedContacts] = useState([]);
   const [form, setForm] = useState({ name: '', description: '' });
 
-  const fetchData = useCallback(async () => {
-    try {
-      const [groupsRes, contactsRes] = await Promise.all([api.get('/groups'), api.get('/contacts?limit=1000')]);
-      setGroups(groupsRes.data.groups);
-      setContacts(contactsRes.data.contacts);
-    } catch (err) { alert.error('Failed to load data'); } finally { setLoading(false); }
+  const fetchGroups = useCallback(async (params) => {
+    const res = await api.get('/groups', { params });
+    return res.data;
   }, []);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  const {
+    rows: groups, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchGroups, { initialFilters: { search: '' } });
+
+  useEffect(() => {
+    api.get('/contacts?limit=1000').then(res => setContacts(res.data.contacts)).catch(() => alert.error('Failed to load contacts'));
+  }, []);
 
   const createGroup = async () => {
     if (!form.name.trim()) { alert.error('Group name is required'); return; }
     try {
       await api.post('/groups', { name: form.name, description: form.description, contactIds: selectedContacts });
-      alert.success('Group created'); setShowCreate(false); setForm({ name: '', description: '' }); setSelectedContacts([]); fetchData();
+      alert.success('Group created'); setShowCreate(false); setForm({ name: '', description: '' }); setSelectedContacts([]); reload();
     } catch (err) { alert.error(err.response?.data?.error || 'Failed to create group'); }
   };
 
   const deleteGroup = async (id) => {
     if (!window.confirm('Delete this group?')) return;
-    try { await api.delete(`/groups/${id}`); alert.success('Group deleted'); if (expandedGroup === id) setExpandedGroup(null); fetchData(); }
+    try { await api.delete(`/groups/${id}`); alert.success('Group deleted'); if (expandedGroup === id) setExpandedGroup(null); reload(); }
     catch (err) { alert.error('Failed to delete group'); }
   };
 
@@ -50,12 +56,12 @@ const ContactGroups = () => {
     try {
       await api.post(`/groups/${groupId}/members`, { contactIds: selectedContacts });
       alert.success('Members added'); setShowAddMembers(null); setSelectedContacts([]); setMemberSearch('');
-      const res = await api.get(`/groups/${groupId}/members`); setGroupMembers(res.data.contacts); fetchData();
+      const res = await api.get(`/groups/${groupId}/members`); setGroupMembers(res.data.contacts); reload();
     } catch (err) { alert.error('Failed to add members'); }
   };
 
   const removeMember = async (groupId, contactId) => {
-    try { await api.delete(`/groups/${groupId}/members`, { data: { contactIds: [contactId] } }); alert.success('Member removed'); setGroupMembers(prev => prev.filter(c => c.id !== contactId)); fetchData(); }
+    try { await api.delete(`/groups/${groupId}/members`, { data: { contactIds: [contactId] } }); alert.success('Member removed'); setGroupMembers(prev => prev.filter(c => c.id !== contactId)); reload(); }
     catch (err) { alert.error('Failed to remove member'); }
   };
 
@@ -64,16 +70,28 @@ const ContactGroups = () => {
   const existingMemberIds = groupMembers.map(m => m.id);
   const availableContacts = filteredContacts.filter(c => !existingMemberIds.includes(c.id));
 
-  if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
+  if (loading && groups.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
     <div style={{ padding: '24px 28px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Contact Groups</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{groups.length} groups</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} groups</p>
         </div>
         <button onClick={() => { setShowCreate(true); setSelectedContacts([]); }} style={styles.primaryBtn}><FiPlus size={18} /> New Group</button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search groups..."
+          style={{ ...styles.input, maxWidth: 240 }}
+        />
+        {filters.search && (
+          <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>
+        )}
       </div>
 
       {showCreate && (
@@ -165,9 +183,11 @@ const ContactGroups = () => {
         <div style={{ textAlign: 'center', padding: 60, color: '#9ca3af' }}>
           <FiUsers size={48} style={{ opacity: 0.3, marginBottom: 12 }} />
           <h3 style={{ color: '#6b7280', margin: '0 0 8px' }}>No groups yet</h3>
-          <p style={{ margin: 0, fontSize: 16 }}>Create a group to organize contacts for campaigns.</p>
+          <p style={{ margin: 0, fontSize: 16 }}>{filters.search ? 'No groups match this search.' : 'Create a group to organize contacts for campaigns.'}</p>
         </div>
       )}
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };

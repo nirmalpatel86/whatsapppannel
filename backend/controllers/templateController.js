@@ -2,18 +2,26 @@ const { MessageTemplate, WhatsappAccount, User } = require('../models');
 const { Op } = require('sequelize');
 const { getVisibleTenantIds } = require('../utils/scopeHelper');
 const metaCloudProvider = require('../whatsapp/metaCloudProvider');
+const { parsePagination, paginated } = require('../utils/pagination');
 
 exports.list = async (req, res) => {
   try {
+    const { search } = req.query;
     const tenantId = req.user.role === 'super_admin'
       ? (req.query.tenantId || req.user.tenantId)
       : { [Op.in]: await getVisibleTenantIds(User, req.user) };
 
-    const templates = await MessageTemplate.findAll({
-      where: { tenantId },
+    const where = { tenantId };
+    if (search) where.name = { [Op.like]: `%${search}%` };
+
+    const pagination = parsePagination(req.query);
+    const { rows: templates, count } = await MessageTemplate.findAndCountAll({
+      where,
       order: [['createdAt', 'DESC']],
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
-    res.json({ templates });
+    res.json(paginated(templates, count, pagination));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

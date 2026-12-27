@@ -21,11 +21,12 @@ const WhatsappAccounts = () => {
   const [setupForm, setSetupForm] = useState({ appId: '', appSecret: '', accessToken: '', wabaId: '', phoneNumberId: '' });
   const [webhookInfo, setWebhookInfo] = useState(null);
   const [connecting, setConnecting] = useState(false);
+  const [search, setSearch] = useState('');
 
   const fetchAccounts = useCallback(async () => {
     try {
-      const res = await api.get('/whatsapp/accounts');
-      setAccounts(res.data.accounts);
+      const res = await api.get('/whatsapp/accounts', { params: { limit: 1000 } });
+      setAccounts(res.data.rows);
     } catch (err) {
       alert.error('Failed to load accounts');
     } finally {
@@ -164,6 +165,17 @@ const WhatsappAccounts = () => {
         </button>
       </div>
 
+      {accounts.length > 5 && (
+        <div style={{ marginBottom: 16 }}>
+          <input
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Search accounts by name or phone..."
+            style={{ width: '100%', maxWidth: 320, padding: '10px 12px', border: '1px solid #e5e7eb', borderRadius: 10, fontSize: 16, outline: 'none', boxSizing: 'border-box', background: '#f9fafb' }}
+          />
+        </div>
+      )}
+
       {showCreate && (
         <div style={styles.createForm}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -264,7 +276,7 @@ const WhatsappAccounts = () => {
       )}
 
       <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))' }}>
-        {accounts.map(account => {
+        {accounts.filter(a => !search || a.name?.toLowerCase().includes(search.toLowerCase()) || a.phone?.includes(search)).map(account => {
           const sc = statusConfig[account.status] || statusConfig.disconnected;
           return (
             <div key={account.id} style={styles.card}>

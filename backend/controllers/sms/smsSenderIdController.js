@@ -1,22 +1,28 @@
 const { SmsSenderId, SmsRoute, SmsUser } = require('../../models/sms');
 const { Op } = require('sequelize');
 const { getVisibleTenantIds } = require('../../utils/scopeHelper');
+const { parsePagination, paginated } = require('../../utils/pagination');
 
 exports.list = async (req, res) => {
   try {
+    const { search } = req.query;
     const tenantId = req.user.role === 'super_admin'
       ? (req.query.tenantId || req.user.tenantId)
       : { [Op.in]: await getVisibleTenantIds(SmsUser, req.user) };
 
     const where = { tenantId };
     if (req.query.status) where.status = req.query.status;
+    if (search) where.senderId = { [Op.like]: `%${search}%` };
 
-    const senderIds = await SmsSenderId.findAll({
+    const pagination = parsePagination(req.query);
+    const { rows: senderIds, count } = await SmsSenderId.findAndCountAll({
       where,
       include: [{ model: SmsRoute, attributes: ['id', 'name', 'routeType'] }],
       order: [['createdAt', 'DESC']],
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
-    res.json({ senderIds });
+    res.json(paginated(senderIds, count, pagination));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

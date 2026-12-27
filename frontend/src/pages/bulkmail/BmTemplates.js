@@ -1,46 +1,56 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import alert from '../../utils/alert';
 import { FiPlus, FiX, FiEdit2, FiTrash2, FiFileText, FiEye } from 'react-icons/fi';
+import usePaginatedList from '../../hooks/usePaginatedList';
+import Pagination from '../../components/Pagination';
 
 const ACCENT = '#3B82F6';
 
 const BmTemplates = () => {
   const navigate = useNavigate();
-  const [templates, setTemplates] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [preview, setPreview] = useState(null);
 
-  const fetchTemplates = useCallback(async () => {
-    try {
-      const res = await api.get('/bulkmail/templates');
-      setTemplates(res.data.templates || []);
-    } catch { alert.error('Failed to load templates'); }
-    finally { setLoading(false); }
+  const fetchTemplates = useCallback(async (params) => {
+    const res = await api.get('/bulkmail/templates', { params });
+    return res.data;
   }, []);
 
-  useEffect(() => { fetchTemplates(); }, [fetchTemplates]);
+  const {
+    rows: templates, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchTemplates, { initialFilters: { search: '' } });
 
   const deleteTemplate = async (id) => {
     if (!window.confirm('Delete this template?')) return;
     try {
       await api.delete(`/bulkmail/templates/${id}`);
       alert.success('Template deleted');
-      fetchTemplates();
+      reload();
     } catch { alert.error('Failed to delete'); }
   };
 
-  if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
+  if (loading && templates.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
     <div style={{ padding: '24px 28px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Email Templates</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{templates.length} templates</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} templates</p>
         </div>
         <button onClick={() => navigate('/bulkmail/templates/new')} style={styles.primaryBtn}><FiPlus size={18} /> New Template</button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search templates..."
+          style={{ ...styles.input, maxWidth: 240 }}
+        />
+        {filters.search && <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>}
       </div>
 
       {preview && (
@@ -82,13 +92,15 @@ const BmTemplates = () => {
         ))}
       </div>
 
-      {templates.length === 0 && (
+      {total === 0 && (
         <div style={{ textAlign: 'center', padding: 60, color: '#9ca3af' }}>
           <FiFileText size={48} style={{ opacity: 0.3, marginBottom: 12 }} />
           <h3 style={{ color: '#6b7280', margin: '0 0 8px' }}>No templates yet</h3>
-          <p style={{ margin: 0, fontSize: 16 }}>Create email templates for your campaigns.</p>
+          <p style={{ margin: 0, fontSize: 16 }}>{filters.search ? 'No templates match this search.' : 'Create email templates for your campaigns.'}</p>
         </div>
       )}
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };
@@ -99,6 +111,8 @@ const styles = {
     background: ACCENT, color: '#ffffff', border: 'none', borderRadius: 10,
     fontWeight: 600, cursor: 'pointer', fontSize: 16, boxShadow: '0 2px 8px rgba(59,130,246,0.25)',
   },
+  secondaryBtn: { padding: '10px 20px', background: '#f3f4f6', color: '#374151', border: 'none', borderRadius: 10, cursor: 'pointer', fontSize: 16 },
+  input: { width: '100%', padding: '10px 12px', border: '1px solid #e5e7eb', borderRadius: 10, fontSize: 16, outline: 'none', boxSizing: 'border-box', background: '#f9fafb' },
   iconBtn: { background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af', padding: 4 },
   card: { background: 'white', borderRadius: 14, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)', border: '1px solid #e5e7eb' },
   tplIcon: { width: 38, height: 38, borderRadius: 10, background: `${ACCENT}12`, color: ACCENT, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },

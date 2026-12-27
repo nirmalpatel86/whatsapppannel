@@ -1,43 +1,42 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import api from '../../services/api';
 import Swal from 'sweetalert2';
 import { FiPlus, FiTrash2, FiKey, FiCopy, FiEye, FiEyeOff, FiX } from 'react-icons/fi';
 import ApiDocCard from '../../components/ApiDocCard';
+import usePaginatedList from '../../hooks/usePaginatedList';
+import Pagination from '../../components/Pagination';
 
 const API_BASE = process.env.REACT_APP_API_URL || 'http://localhost:4001/api';
+const ACCENT = '#3B82F6';
 
 const SmsApiKeys = () => {
-  const [keys, setKeys] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ name: '' });
   const [visibleKeys, setVisibleKeys] = useState(new Set());
 
-  const fetchKeys = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/sms/api-keys');
-      setKeys(res.data.apiKeys || []);
-    } catch (err) {
-      Swal.fire({ icon: 'error', title: 'Error', text: 'Failed to load', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false });
-    } finally { setLoading(false); }
+  const fetchKeys = useCallback(async (params) => {
+    const res = await api.get('/sms/api-keys', { params });
+    return res.data;
   }, []);
 
-  useEffect(() => { fetchKeys(); }, [fetchKeys]);
+  const {
+    rows: keys, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchKeys, { initialFilters: { search: '' } });
 
   const createKey = async () => {
     if (!form.name.trim()) { Swal.fire({ icon: 'warning', title: 'Required', text: 'Key name is required' }); return; }
     try {
       const res = await api.post('/sms/api-keys', form);
       Swal.fire({ icon: 'success', title: 'API Key Created', html: `<p style="font-size:13px">Your API key:</p><code style="font-size:12px;word-break:break-all">${res.data.apiKey?.apiKey || 'Created'}</code><p style="font-size:12px;color:#ef4444;margin-top:12px">Save this key now! It won't be shown again.</p>` });
-      setShowCreate(false); setForm({ name: '' }); fetchKeys();
+      setShowCreate(false); setForm({ name: '' }); reload();
     } catch (err) { Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || 'Failed' }); }
   };
 
   const deleteKey = async (id, name) => {
     const r = await Swal.fire({ title: 'Delete API Key?', text: `Delete "${name}"?`, icon: 'warning', showCancelButton: true, confirmButtonColor: '#ef4444', confirmButtonText: 'Delete' });
     if (!r.isConfirmed) return;
-    try { await api.delete(`/sms/api-keys/${id}`); fetchKeys(); } catch (err) { Swal.fire({ icon: 'error', title: 'Error' }); }
+    try { await api.delete(`/sms/api-keys/${id}`); reload(); } catch (err) { Swal.fire({ icon: 'error', title: 'Error' }); }
   };
 
   const copyKey = (key) => {
@@ -52,9 +51,21 @@ const SmsApiKeys = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>SMS API Keys</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{keys.length} API keys</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} API keys</p>
         </div>
         <button onClick={() => setShowCreate(true)} style={styles.primaryBtn}><FiPlus size={18} /> Create Key</button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search by name..."
+          style={{ ...styles.input, maxWidth: 240 }}
+        />
+        {filters.search && (
+          <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>
+        )}
       </div>
 
       {showCreate && (
@@ -109,10 +120,12 @@ const SmsApiKeys = () => {
         {keys.length === 0 && !loading && (
           <div style={{ padding: 60, textAlign: 'center', color: '#9ca3af' }}>
             <FiKey size={36} style={{ opacity: 0.3, marginBottom: 8 }} />
-            <p style={{ margin: 0, fontWeight: 500, color: '#6b7280' }}>No API keys yet</p>
+            <p style={{ margin: 0, fontWeight: 500, color: '#6b7280' }}>{filters.search ? 'No API keys match this search.' : 'No API keys yet'}</p>
           </div>
         )}
       </div>
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
 
       <div style={{ marginTop: 28 }}>
         <ApiDocCard

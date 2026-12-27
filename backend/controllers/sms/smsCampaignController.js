@@ -5,6 +5,7 @@ const https = require('https');
 const { getVisibleTenantIds } = require('../../utils/scopeHelper');
 const smsWalletService = require('../../services/smsWalletService');
 const { extractTemplateVariables, renderTemplate } = require('../../utils/smsTemplateVars');
+const { parsePagination, paginated } = require('../../utils/pagination');
 
 function calculateSmsCount(text, isUnicode) {
   let len = text.length;
@@ -101,6 +102,7 @@ async function findBlockedPhones(tenantId, phones) {
 
 exports.list = async (req, res) => {
   try {
+    const { search, status } = req.query;
     const where = {};
     if (req.user.role === 'super_admin') {
       where.tenantId = req.query.tenantId || req.user.tenantId;
@@ -109,16 +111,21 @@ exports.list = async (req, res) => {
     } else {
       where.createdBy = req.user.id;
     }
+    if (search) where.name = { [Op.like]: `%${search}%` };
+    if (status) where.status = status;
 
-    const campaigns = await SmsCampaign.findAll({
+    const pagination = parsePagination(req.query);
+    const { rows: campaigns, count } = await SmsCampaign.findAndCountAll({
       where,
       include: [
         { model: SmsSenderId, attributes: ['id', 'senderId'] },
         { model: SmsRoute, attributes: ['id', 'name', 'routeType'] },
       ],
       order: [['createdAt', 'DESC']],
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
-    res.json({ campaigns });
+    res.json(paginated(campaigns, count, pagination));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

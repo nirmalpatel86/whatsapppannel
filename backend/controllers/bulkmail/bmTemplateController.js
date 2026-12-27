@@ -1,17 +1,26 @@
 const { BmTemplate, BmUser } = require('../../models/bulkmail');
 const { Op } = require('sequelize');
 const { getVisibleTenantIds } = require('../../utils/scopeHelper');
+const { parsePagination, paginated } = require('../../utils/pagination');
 
 exports.list = async (req, res) => {
   try {
+    const { search } = req.query;
     const tenantId = req.user.role === 'super_admin'
       ? (req.query.tenantId || req.user.tenantId)
       : { [Op.in]: await getVisibleTenantIds(BmUser, req.user) };
-    const templates = await BmTemplate.findAll({
-      where: { tenantId },
+
+    const where = { tenantId };
+    if (search) where.name = { [Op.like]: `%${search}%` };
+
+    const pagination = parsePagination(req.query);
+    const { rows: templates, count } = await BmTemplate.findAndCountAll({
+      where,
       order: [['createdAt', 'DESC']],
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
-    res.json({ templates });
+    res.json(paginated(templates, count, pagination));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

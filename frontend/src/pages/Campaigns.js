@@ -2,15 +2,17 @@ import { useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import alert from '../utils/alert';
 import { FiPlus, FiPlay, FiPause, FiTrash2, FiUsers, FiX, FiFileText, FiDownload } from 'react-icons/fi';
+import usePaginatedList from '../hooks/usePaginatedList';
+import Pagination from '../components/Pagination';
+
+const ACCENT = '#e8b931';
 
 const Campaigns = () => {
-  const [campaigns, setCampaigns] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [contacts, setContacts] = useState([]);
   const [groups, setGroups] = useState([]);
   const [templates, setTemplates] = useState([]);
   const [showCreate, setShowCreate] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({
     name: '', whatsappAccountId: '', type: 'text',
     messageBody: '', templateName: '', templateLanguage: '',
@@ -18,28 +20,34 @@ const Campaigns = () => {
     selectedGroupIds: [],
   });
 
-  const fetchCampaigns = useCallback(async () => {
+  const fetchCampaignsPage = useCallback(async (params) => {
+    const res = await api.get('/campaigns', { params });
+    return res.data;
+  }, []);
+
+  const {
+    rows: campaigns, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchCampaignsPage, { initialFilters: { search: '', status: '' } });
+
+  const fetchPickerData = useCallback(async () => {
     try {
-      const [campRes, accRes, contRes, grpRes, tplRes] = await Promise.all([
-        api.get('/campaigns'),
-        api.get('/whatsapp/accounts'),
+      const [accRes, contRes, grpRes, tplRes] = await Promise.all([
+        api.get('/whatsapp/accounts', { params: { limit: 1000 } }),
         api.get('/contacts?limit=1000'),
-        api.get('/groups'),
-        api.get('/templates'),
+        api.get('/groups', { params: { limit: 1000 } }),
+        api.get('/templates', { params: { limit: 1000 } }),
       ]);
-      setCampaigns(campRes.data.campaigns);
-      setAccounts(accRes.data.accounts.filter(a => a.status === 'connected'));
+      setAccounts(accRes.data.rows.filter(a => a.status === 'connected'));
       setContacts(contRes.data.contacts);
-      setGroups(grpRes.data.groups);
-      setTemplates(tplRes.data.templates || []);
+      setGroups(grpRes.data.rows);
+      setTemplates(tplRes.data.rows || []);
     } catch (err) {
       alert.error('Failed to load data');
-    } finally {
-      setLoading(false);
     }
   }, []);
 
-  useEffect(() => { fetchCampaigns(); }, [fetchCampaigns]);
+  useEffect(() => { fetchPickerData(); }, [fetchPickerData]);
 
   useEffect(() => {
     if (accounts.length === 1 && !form.whatsappAccountId) {
@@ -93,7 +101,7 @@ const Campaigns = () => {
       alert.success('Campaign created');
       setShowCreate(false);
       setForm({ name: '', whatsappAccountId: '', type: 'text', messageBody: '', templateName: '', templateLanguage: '', recipients: '', scheduledAt: '', delayBetweenMessages: 3000, selectedGroupIds: [] });
-      fetchCampaigns();
+      reload();
     } catch (err) {
       alert.error(err.response?.data?.error || 'Failed to create');
     }
@@ -103,7 +111,7 @@ const Campaigns = () => {
     try {
       await api.post(`/campaigns/${id}/start`);
       alert.success('Campaign started');
-      fetchCampaigns();
+      reload();
     } catch (err) {
       alert.error(err.response?.data?.error || 'Failed to start');
     }
@@ -113,7 +121,7 @@ const Campaigns = () => {
     try {
       await api.post(`/campaigns/${id}/pause`);
       alert.success('Campaign paused');
-      fetchCampaigns();
+      reload();
     } catch (err) {
       alert.error('Failed to pause');
     }
@@ -140,7 +148,7 @@ const Campaigns = () => {
     try {
       await api.delete(`/campaigns/${id}`);
       alert.success('Campaign deleted');
-      fetchCampaigns();
+      reload();
     } catch (err) {
       alert.error(err.response?.data?.error || 'Failed to delete');
     }
@@ -170,18 +178,34 @@ const Campaigns = () => {
     return acc + (g?.memberCount || 0);
   }, 0);
 
-  if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
+  if (loading && campaigns.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
     <div style={{ padding: '24px 28px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Campaigns</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{campaigns.length} campaigns</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} campaigns</p>
         </div>
         <button onClick={() => setShowCreate(true)} style={styles.primaryBtn}>
           <FiPlus size={18} /> New Campaign
         </button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search campaigns..."
+          style={{ ...styles.input, maxWidth: 240 }}
+        />
+        <select value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value })} style={{ ...styles.input, maxWidth: 180 }}>
+          <option value="">All Status</option>
+          {Object.keys(statusColors).map(s => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
+        </select>
+        {(filters.search || filters.status) && (
+          <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>
+        )}
       </div>
 
       {showCreate && (
@@ -420,9 +444,11 @@ const Campaigns = () => {
         <div style={{ textAlign: 'center', padding: 60, color: '#9ca3af' }}>
           <FiPlus size={40} style={{ opacity: 0.3, marginBottom: 8 }} />
           <h3 style={{ color: '#6b7280', margin: '0 0 8px' }}>No campaigns yet</h3>
-          <p style={{ margin: 0, fontSize: 16 }}>Create a campaign to send bulk messages.</p>
+          <p style={{ margin: 0, fontSize: 16 }}>{filters.search || filters.status ? 'No campaigns match these filters.' : 'Create a campaign to send bulk messages.'}</p>
         </div>
       )}
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };

@@ -41,8 +41,8 @@ const WhatsappReports = () => {
 
   const fetchAccounts = useCallback(async () => {
     try {
-      const res = await api.get('/whatsapp/accounts');
-      setAccounts(res.data.accounts || []);
+      const res = await api.get('/whatsapp/accounts', { params: { limit: 1000 } });
+      setAccounts(res.data.rows || []);
     } catch { /* ignore */ }
   }, []);
 

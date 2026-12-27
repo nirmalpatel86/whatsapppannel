@@ -1,9 +1,11 @@
 const { WhatsappApiKey, WhatsappAccount, User } = require('../models');
 const { Op } = require('sequelize');
 const { getVisibleTenantIds } = require('../utils/scopeHelper');
+const { parsePagination, paginated } = require('../utils/pagination');
 
 exports.list = async (req, res) => {
   try {
+    const { search } = req.query;
     let where = {};
     if (req.user.role === 'super_admin') {
       where = {};
@@ -11,13 +13,17 @@ exports.list = async (req, res) => {
       where = { tenantId: { [Op.in]: await getVisibleTenantIds(User, req.user) } };
     }
     if (req.user.role === 'user') where.userId = req.user.id;
+    if (search) where.name = { [Op.like]: `%${search}%` };
 
-    const apiKeys = await WhatsappApiKey.findAll({
+    const pagination = parsePagination(req.query);
+    const { rows: apiKeys, count } = await WhatsappApiKey.findAndCountAll({
       where,
       include: [{ model: WhatsappAccount, attributes: ['id', 'name', 'phone', 'status'] }],
       order: [['createdAt', 'DESC']],
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
-    res.json({ apiKeys });
+    res.json(paginated(apiKeys, count, pagination));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

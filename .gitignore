@@ -13,3 +13,6 @@ frontend/build/
 
 # Disabled nested git repo from original create-react-app scaffold (harmless leftover, not tracked)
 frontend/.git_disabled_cra_init/
+
+# Local pre-migration DB backup dumps (raw data, not source)
+/db_dumps_*/

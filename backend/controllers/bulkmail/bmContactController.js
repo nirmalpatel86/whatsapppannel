@@ -2,10 +2,11 @@ const { BmContact, BmContactGroup, BmUser } = require('../../models/bulkmail');
 const { Op } = require('sequelize');
 const { parse } = require('csv-parse/sync');
 const { getVisibleTenantIds } = require('../../utils/scopeHelper');
+const { parsePagination, paginated } = require('../../utils/pagination');
 
 exports.list = async (req, res) => {
   try {
-    const { search, groupId, page = 1, limit = 50 } = req.query;
+    const { search, groupId } = req.query;
     const tenantId = req.user.role === 'super_admin'
       ? (req.query.tenantId || req.user.tenantId)
       : { [Op.in]: await getVisibleTenantIds(BmUser, req.user) };
@@ -19,20 +20,18 @@ exports.list = async (req, res) => {
       ];
     }
 
-    const contacts = await BmContact.findAndCountAll({
+    const pagination = parsePagination(req.query);
+    const { rows: contacts, count } = await BmContact.findAndCountAll({
       where,
       include: [{ model: BmContactGroup, attributes: ['id', 'name'] }],
       order: [['createdAt', 'DESC']],
-      limit: parseInt(limit),
-      offset: (parseInt(page) - 1) * parseInt(limit),
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
 
-    res.json({
-      contacts: contacts.rows,
-      total: contacts.count,
-      page: parseInt(page),
-      totalPages: Math.ceil(contacts.count / parseInt(limit)),
-    });
+    // `contacts` kept for existing callers (e.g. BmContactGroups.js's limit=1000 lookup);
+    // `rows` is the generic key usePaginatedList reads.
+    res.json({ ...paginated(contacts, count, pagination), contacts });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

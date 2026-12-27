@@ -1,7 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import api from '../services/api';
 import alert from '../utils/alert';
 import { FiSmartphone, FiMessageSquare, FiMail, FiUserCheck } from 'react-icons/fi';
+import usePaginatedList from '../hooks/usePaginatedList';
+import Pagination from '../components/Pagination';
+
+const ACCENT = '#e8b931';
 
 const PORTALS = [
   { key: 'whatsapp', label: 'WhatsApp', icon: FiSmartphone, unit: '₹/msg' },
@@ -10,37 +14,32 @@ const PORTALS = [
 ];
 
 const UserAccess = () => {
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [rateInputs, setRateInputs] = useState({}); // `${userId}:${portal}` -> string
   const [savingKey, setSavingKey] = useState(null);
 
-  const fetchUsers = useCallback(async () => {
-    try {
-      const res = await api.get('/core-admin/users');
-      setUsers(res.data.users);
-      const inputs = {};
-      res.data.users.forEach(u => {
-        PORTALS.forEach(p => {
-          inputs[`${u.id}:${p.key}`] = u.rates[p.key] != null ? String(u.rates[p.key]) : '';
-        });
+  const fetchUsers = useCallback(async (params) => {
+    const res = await api.get('/core-admin/users', { params });
+    const inputs = {};
+    (res.data.rows || []).forEach(u => {
+      PORTALS.forEach(p => {
+        inputs[`${u.id}:${p.key}`] = u.rates[p.key] != null ? String(u.rates[p.key]) : '';
       });
-      setRateInputs(inputs);
-    } catch (err) {
-      alert.error('Failed to load users');
-    } finally {
-      setLoading(false);
-    }
+    });
+    setRateInputs(inputs);
+    return res.data;
   }, []);
 
-  useEffect(() => { fetchUsers(); }, [fetchUsers]);
+  const {
+    rows: users, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchUsers, { initialFilters: { search: '' } });
 
   const toggleAccess = async (targetUser, portal) => {
     const nextActive = !targetUser.access[portal];
     try {
       await api.post(`/core-admin/users/${targetUser.id}/access`, { portal, isActive: nextActive });
       alert.success(`${nextActive ? 'Granted' : 'Revoked'} ${portal} access for ${targetUser.name}`);
-      fetchUsers();
+      reload();
     } catch (err) {
       alert.error(err.response?.data?.error || 'Failed to update access');
     }
@@ -56,7 +55,7 @@ const UserAccess = () => {
         rate: raw === '' ? null : raw,
       });
       alert.success(raw === '' ? `Cleared custom ${portal} rate — back to default pricing` : `Set ${portal} rate for ${targetUser.name}`);
-      fetchUsers();
+      reload();
     } catch (err) {
       alert.error(err.response?.data?.error || 'Failed to update rate');
     } finally {
@@ -64,16 +63,28 @@ const UserAccess = () => {
     }
   };
 
-  if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
+  if (loading && users.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
     <div style={{ padding: '24px 28px' }}>
       <div style={{ marginBottom: 24 }}>
         <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Portal Access</h2>
         <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>
-          Grant or revoke which portals each person can switch into, and set a custom deduction
+          {total} users &middot; Grant or revoke which portals each person can switch into, and set a custom deduction
           rate per portal — leave a rate blank to use the platform's default pricing.
         </p>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search name, phone or email"
+          style={{ padding: '10px 12px', border: '1px solid #e5e7eb', borderRadius: 10, fontSize: 16, outline: 'none', background: '#f9fafb', maxWidth: 260, width: '100%', boxSizing: 'border-box' }}
+        />
+        {filters.search && (
+          <button onClick={resetFilters} style={{ padding: '10px 20px', background: '#f3f4f6', color: '#374151', border: 'none', borderRadius: 10, cursor: 'pointer', fontSize: 16 }}>Clear Filters</button>
+        )}
       </div>
 
       <div style={styles.card}>
@@ -155,6 +166,8 @@ const UserAccess = () => {
           </tbody>
         </table>
       </div>
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };

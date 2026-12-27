@@ -1,13 +1,24 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import api from '../../services/api';
 import Swal from 'sweetalert2';
 import { FiPlus, FiX, FiPlay, FiPause, FiTrash2, FiNavigation, FiClock, FiUpload } from 'react-icons/fi';
+import usePaginatedList from '../../hooks/usePaginatedList';
+import Pagination from '../../components/Pagination';
+
+const ACCENT = '#3B82F6';
 
 const extractVars = (text) => [...new Set((text.match(/\{#(\w+)#\}/g) || []).map(m => m.slice(2, -2)))];
 
+const statusColors = {
+  draft: { bg: '#f3f4f6', color: '#6b7280' },
+  pending: { bg: '#fef3c7', color: '#92400e' },
+  running: { bg: '#dbeafe', color: '#1d4ed8' },
+  completed: { bg: '#d1fae5', color: '#065f46' },
+  failed: { bg: '#fee2e2', color: '#991b1b' },
+  paused: { bg: '#fef3c7', color: '#92400e' },
+};
+
 const SmsCampaigns = () => {
-  const [campaigns, setCampaigns] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [templates, setTemplates] = useState([]);
   const [senderIds, setSenderIds] = useState([]);
@@ -28,32 +39,28 @@ const SmsCampaigns = () => {
 
   const detectedVars = extractVars(form.message);
 
-  const fetchCampaigns = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/sms/campaigns');
-      setCampaigns(res.data.campaigns || []);
-    } catch (err) {
-      Swal.fire({ icon: 'error', title: 'Error', text: 'Failed to load campaigns', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false });
-    } finally {
-      setLoading(false);
-    }
+  const fetchCampaigns = useCallback(async (params) => {
+    const res = await api.get('/sms/campaigns', { params });
+    return res.data;
   }, []);
 
-  useEffect(() => { fetchCampaigns(); }, [fetchCampaigns]);
+  const {
+    rows: campaigns, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchCampaigns, { initialFilters: { search: '', status: '' } });
 
   const loadFormData = async () => {
     try {
       const [tplRes, sidRes, routeRes, grpRes] = await Promise.all([
-        api.get('/sms/templates'),
-        api.get('/sms/sender-ids'),
-        api.get('/sms/routes'),
-        api.get('/sms/groups'),
+        api.get('/sms/templates', { params: { limit: 1000 } }),
+        api.get('/sms/sender-ids', { params: { limit: 1000 } }),
+        api.get('/sms/routes', { params: { limit: 1000 } }),
+        api.get('/sms/groups', { params: { limit: 1000 } }),
       ]);
-      setTemplates((tplRes.data.templates || []).filter(t => t.status === 'approved'));
-      setSenderIds(sidRes.data.senderIds || []);
-      setRoutes(routeRes.data.routes || []);
-      setGroups(grpRes.data.groups || []);
+      setTemplates((tplRes.data.rows || []).filter(t => t.status === 'approved'));
+      setSenderIds(sidRes.data.rows || []);
+      setRoutes(routeRes.data.rows || []);
+      setGroups(grpRes.data.rows || []);
     } catch (err) {}
   };
 
@@ -158,7 +165,7 @@ const SmsCampaigns = () => {
         timer: blockedCount > 0 ? 2500 : 1500, showConfirmButton: false,
       });
       setShowCreate(false);
-      fetchCampaigns();
+      reload();
     } catch (err) {
       const data = err.response?.data;
       const detail = data?.invalidRows?.length
@@ -174,7 +181,7 @@ const SmsCampaigns = () => {
     try {
       await api.post(`/sms/campaigns/${id}/start`);
       Swal.fire({ icon: 'success', title: 'Campaign Started', timer: 1200, showConfirmButton: false });
-      fetchCampaigns();
+      reload();
     } catch (err) {
       Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || 'Failed to start' });
     }
@@ -184,7 +191,7 @@ const SmsCampaigns = () => {
     try {
       await api.post(`/sms/campaigns/${id}/pause`);
       Swal.fire({ icon: 'info', title: 'Campaign Paused', timer: 1200, showConfirmButton: false });
-      fetchCampaigns();
+      reload();
     } catch (err) {
       Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || 'Failed to pause' });
     }
@@ -196,19 +203,10 @@ const SmsCampaigns = () => {
     try {
       await api.delete(`/sms/campaigns/${id}`);
       Swal.fire({ icon: 'success', title: 'Deleted', timer: 1200, showConfirmButton: false });
-      fetchCampaigns();
+      reload();
     } catch (err) {
       Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || 'Failed to delete' });
     }
-  };
-
-  const statusColors = {
-    draft: { bg: '#f3f4f6', color: '#6b7280' },
-    pending: { bg: '#fef3c7', color: '#92400e' },
-    running: { bg: '#dbeafe', color: '#1d4ed8' },
-    completed: { bg: '#d1fae5', color: '#065f46' },
-    failed: { bg: '#fee2e2', color: '#991b1b' },
-    paused: { bg: '#fef3c7', color: '#92400e' },
   };
 
   const selectedTemplate = templates.find(t => t.id === parseInt(form.templateId));
@@ -218,9 +216,25 @@ const SmsCampaigns = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>SMS Campaigns</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{campaigns.length} campaigns</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} campaigns</p>
         </div>
         <button onClick={openCreate} style={styles.primaryBtn}><FiPlus size={18} /> New Campaign</button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search campaigns..."
+          style={{ ...styles.input, maxWidth: 240 }}
+        />
+        <select value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value })} style={{ ...styles.input, maxWidth: 180 }}>
+          <option value="">All Status</option>
+          {Object.keys(statusColors).map(s => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
+        </select>
+        {(filters.search || filters.status) && (
+          <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>
+        )}
       </div>
 
       {showCreate && (
@@ -427,10 +441,12 @@ const SmsCampaigns = () => {
           <div style={{ padding: 60, textAlign: 'center', color: '#9ca3af' }}>
             <FiNavigation size={36} style={{ opacity: 0.3, marginBottom: 8 }} />
             <p style={{ margin: '0 0 4px', fontWeight: 500, color: '#6b7280' }}>No campaigns yet</p>
-            <p style={{ margin: 0, fontSize: 15 }}>Create your first SMS campaign</p>
+            <p style={{ margin: 0, fontSize: 15 }}>{filters.search || filters.status ? 'No campaigns match these filters.' : 'Create your first SMS campaign'}</p>
           </div>
         )}
       </div>
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };

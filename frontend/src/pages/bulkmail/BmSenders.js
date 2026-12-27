@@ -2,34 +2,38 @@ import { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
 import alert from '../../utils/alert';
 import { FiPlus, FiX, FiEdit2, FiTrash2, FiMail } from 'react-icons/fi';
+import usePaginatedList from '../../hooks/usePaginatedList';
+import Pagination from '../../components/Pagination';
 
 const ACCENT = '#3B82F6';
 
 const BmSenders = () => {
-  const [senders, setSenders] = useState([]);
   const [smtps, setSmtps] = useState([]);
   const [senderGroups, setSenderGroups] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [editSender, setEditSender] = useState(null);
   const [form, setForm] = useState({ name: '', email: '', replyName: '', replyEmail: '', smtpId: '', senderGroupId: '' });
   const [editForm, setEditForm] = useState({ name: '', email: '', replyName: '', replyEmail: '', smtpId: '', senderGroupId: '' });
 
-  const fetchData = useCallback(async () => {
-    try {
-      const [sRes, smtpRes, sgRes] = await Promise.all([
-        api.get('/bulkmail/senders'),
-        api.get('/bulkmail/smtp'),
-        api.get('/bulkmail/sender-groups'),
-      ]);
-      setSenders(sRes.data.senders || []);
-      setSmtps(smtpRes.data.servers || []);
-      setSenderGroups(sgRes.data.groups || []);
-    } catch { alert.error('Failed to load data'); }
-    finally { setLoading(false); }
+  const fetchSenders = useCallback(async (params) => {
+    const res = await api.get('/bulkmail/senders', { params });
+    return res.data;
   }, []);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  const {
+    rows: senders, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchSenders, { initialFilters: { search: '' } });
+
+  useEffect(() => {
+    Promise.all([
+      api.get('/bulkmail/smtp', { params: { limit: 1000 } }),
+      api.get('/bulkmail/sender-groups'),
+    ]).then(([smtpRes, sgRes]) => {
+      setSmtps(smtpRes.data.rows || []);
+      setSenderGroups(sgRes.data.groups || []);
+    }).catch(() => alert.error('Failed to load SMTP servers/groups'));
+  }, []);
 
   const createSender = async () => {
     if (!form.name.trim() || !form.email.trim()) { alert.error('Name and email are required'); return; }
@@ -42,7 +46,7 @@ const BmSenders = () => {
       alert.success('Sender created');
       setShowCreate(false);
       setForm({ name: '', email: '', replyName: '', replyEmail: '', smtpId: '', senderGroupId: '' });
-      fetchData();
+      reload();
     } catch (err) { alert.error(err.response?.data?.error || 'Failed to create'); }
   };
 
@@ -64,17 +68,17 @@ const BmSenders = () => {
       });
       alert.success('Sender updated');
       setEditSender(null);
-      fetchData();
+      reload();
     } catch (err) { alert.error(err.response?.data?.error || 'Failed to update'); }
   };
 
   const deleteSender = async (id) => {
     if (!window.confirm('Delete this sender?')) return;
-    try { await api.delete(`/bulkmail/senders/${id}`); alert.success('Deleted'); fetchData(); }
+    try { await api.delete(`/bulkmail/senders/${id}`); alert.success('Deleted'); reload(); }
     catch { alert.error('Failed to delete'); }
   };
 
-  if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
+  if (loading && senders.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   const renderForm = (f, setF, isEdit) => (
     <div style={styles.formGrid}>
@@ -116,9 +120,19 @@ const BmSenders = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Email Senders</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{senders.length} senders</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} senders</p>
         </div>
         <button onClick={() => setShowCreate(true)} style={styles.primaryBtn}><FiPlus size={18} /> Add Sender</button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search name or email..."
+          style={{ ...styles.input, maxWidth: 240 }}
+        />
+        {filters.search && <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>}
       </div>
 
       {showCreate && (
@@ -188,13 +202,15 @@ const BmSenders = () => {
             ))}
           </tbody>
         </table>
-        {senders.length === 0 && (
+        {total === 0 && (
           <div style={{ padding: 60, textAlign: 'center', color: '#9ca3af' }}>
             <FiMail size={36} style={{ opacity: 0.3, marginBottom: 8 }} />
-            <p style={{ margin: 0, fontWeight: 500, color: '#6b7280' }}>No senders configured</p>
+            <p style={{ margin: 0, fontWeight: 500, color: '#6b7280' }}>{filters.search ? 'No senders match this search' : 'No senders configured'}</p>
           </div>
         )}
       </div>
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };

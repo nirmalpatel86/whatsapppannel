@@ -1,21 +1,28 @@
 const { BmApiKey, BmSender, BmUser } = require('../../models/bulkmail');
 const { Op } = require('sequelize');
 const { getVisibleTenantIds } = require('../../utils/scopeHelper');
+const { parsePagination, paginated } = require('../../utils/pagination');
 
 exports.list = async (req, res) => {
   try {
+    const { search } = req.query;
     const tenantId = req.user.role === 'super_admin'
       ? (req.query.tenantId || req.user.tenantId)
       : { [Op.in]: await getVisibleTenantIds(BmUser, req.user) };
 
     const where = { tenantId };
     if (req.user.role === 'user') where.userId = req.user.id;
+    if (search) where.name = { [Op.like]: `%${search}%` };
 
-    const apiKeys = await BmApiKey.findAll({
+    const pagination = parsePagination(req.query);
+    const { rows: apiKeys, count } = await BmApiKey.findAndCountAll({
       where,
       include: [{ model: BmSender, attributes: ['id', 'name', 'email'] }],
+      order: [['createdAt', 'DESC']],
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
-    res.json({ apiKeys });
+    res.json(paginated(apiKeys, count, pagination));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

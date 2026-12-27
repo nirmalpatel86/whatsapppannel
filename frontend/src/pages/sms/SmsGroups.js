@@ -2,13 +2,13 @@ import { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
 import Swal from 'sweetalert2';
 import { FiPlus, FiX, FiEdit2, FiTrash2, FiFolder, FiUserPlus, FiChevronDown, FiChevronUp, FiSearch } from 'react-icons/fi';
+import usePaginatedList from '../../hooks/usePaginatedList';
+import Pagination from '../../components/Pagination';
 
 const ACCENT = '#3B82F6';
 
 const SmsGroups = () => {
-  const [groups, setGroups] = useState([]);
   const [contacts, setContacts] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [editItem, setEditItem] = useState(null);
   const [form, setForm] = useState({ name: '', description: '' });
@@ -18,19 +18,16 @@ const SmsGroups = () => {
   const [memberSearch, setMemberSearch] = useState('');
   const [selectedContacts, setSelectedContacts] = useState([]);
 
-  const fetchGroups = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/sms/groups');
-      setGroups(res.data.groups || []);
-    } catch (err) {
-      Swal.fire({ icon: 'error', title: 'Error', text: 'Failed to load', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false });
-    } finally {
-      setLoading(false);
-    }
+  const fetchGroups = useCallback(async (params) => {
+    const res = await api.get('/sms/groups', { params });
+    return res.data;
   }, []);
 
-  useEffect(() => { fetchGroups(); }, [fetchGroups]);
+  const {
+    rows: groups, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchGroups, { initialFilters: { search: '' } });
+
   useEffect(() => { api.get('/sms/contacts?limit=1000').then(res => setContacts(res.data.contacts || [])).catch(() => {}); }, []);
 
   const save = async () => {
@@ -43,7 +40,7 @@ const SmsGroups = () => {
         await api.post('/sms/groups', form);
         Swal.fire({ icon: 'success', title: 'Created!', timer: 1200, showConfirmButton: false });
       }
-      setShowCreate(false); setEditItem(null); fetchGroups();
+      setShowCreate(false); setEditItem(null); reload();
     } catch (err) {
       Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || 'Failed' });
     }
@@ -55,7 +52,7 @@ const SmsGroups = () => {
     try {
       await api.delete(`/sms/groups/${id}`);
       if (expandedGroup === id) setExpandedGroup(null);
-      fetchGroups();
+      reload();
     } catch (err) { Swal.fire({ icon: 'error', title: 'Error' }); }
   };
 
@@ -77,7 +74,7 @@ const SmsGroups = () => {
       setShowAddMembers(null); setSelectedContacts([]); setMemberSearch('');
       const res = await api.get(`/sms/groups/${groupId}/members`);
       setGroupMembers(res.data.contacts || []);
-      fetchGroups();
+      reload();
     } catch (err) { Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.error || 'Failed to add members' }); }
   };
 
@@ -85,7 +82,7 @@ const SmsGroups = () => {
     try {
       await api.delete(`/sms/groups/${groupId}/members`, { data: { contactIds: [contactId] } });
       setGroupMembers(prev => prev.filter(c => c.id !== contactId));
-      fetchGroups();
+      reload();
     } catch { Swal.fire({ icon: 'error', title: 'Error', text: 'Failed to remove' }); }
   };
 
@@ -101,9 +98,21 @@ const SmsGroups = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Contact Groups</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{groups.length} groups</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} groups</p>
         </div>
         <button onClick={() => { setForm({ name: '', description: '' }); setEditItem(null); setShowCreate(true); }} style={styles.primaryBtn}><FiPlus size={18} /> New Group</button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search groups..."
+          style={{ ...styles.input, maxWidth: 240 }}
+        />
+        {filters.search && (
+          <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>
+        )}
       </div>
 
       {showCreate && (
@@ -193,9 +202,11 @@ const SmsGroups = () => {
       {groups.length === 0 && !loading && (
         <div style={{ padding: 60, textAlign: 'center', color: '#9ca3af' }}>
           <FiFolder size={36} style={{ opacity: 0.3, marginBottom: 8 }} />
-          <p style={{ margin: 0, fontWeight: 500, color: '#6b7280' }}>No groups yet</p>
+          <p style={{ margin: 0, fontWeight: 500, color: '#6b7280' }}>{filters.search ? 'No groups match this search.' : 'No groups yet'}</p>
         </div>
       )}
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };

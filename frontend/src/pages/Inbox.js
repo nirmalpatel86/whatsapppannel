@@ -102,10 +102,10 @@ const Inbox = () => {
   useEffect(() => {
     if (showCompose) {
       Promise.all([
-        api.get('/whatsapp/accounts'),
+        api.get('/whatsapp/accounts', { params: { limit: 1000 } }),
         api.get('/contacts?limit=1000'),
       ]).then(([accRes, contRes]) => {
-        const connected = accRes.data.accounts.filter(a => a.status === 'connected');
+        const connected = accRes.data.rows.filter(a => a.status === 'connected');
         setAccounts(connected);
         setContacts(contRes.data.contacts);
         if (connected.length === 1) {
@@ -116,7 +116,7 @@ const Inbox = () => {
   }, [showCompose]);
 
   useEffect(() => {
-    api.get('/templates').then(res => setTemplates(res.data.templates || [])).catch(() => {});
+    api.get('/templates', { params: { limit: 1000 } }).then(res => setTemplates(res.data.rows || [])).catch(() => {});
   }, []);
 
   useEffect(() => {

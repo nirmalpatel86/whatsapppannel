@@ -2,34 +2,35 @@ import { useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import alert from '../utils/alert';
 import { FiPlus, FiTrash2, FiFileText, FiX, FiUploadCloud, FiRefreshCw } from 'react-icons/fi';
+import usePaginatedList from '../hooks/usePaginatedList';
+import Pagination from '../components/Pagination';
+
+const ACCENT = '#e8b931';
 
 const Templates = () => {
-  const [templates, setTemplates] = useState([]);
   const [officialAccounts, setOfficialAccounts] = useState([]);
   const [showCreate, setShowCreate] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [submittingId, setSubmittingId] = useState(null);
   const [syncingAccountId, setSyncingAccountId] = useState(null);
   const [form, setForm] = useState({
     name: '', language: 'en', category: 'marketing', body: '', header: '', footer: '', whatsappAccountId: '',
   });
 
-  const fetchTemplates = useCallback(async () => {
-    try {
-      const [tplRes, accRes] = await Promise.all([
-        api.get('/templates'),
-        api.get('/whatsapp/accounts'),
-      ]);
-      setTemplates(tplRes.data.templates);
-      setOfficialAccounts(accRes.data.accounts.filter(a => a.provider === 'meta_cloud'));
-    } catch (err) {
-      alert.error('Failed to load templates');
-    } finally {
-      setLoading(false);
-    }
+  const fetchTemplatesPage = useCallback(async (params) => {
+    const res = await api.get('/templates', { params });
+    return res.data;
   }, []);
 
-  useEffect(() => { fetchTemplates(); }, [fetchTemplates]);
+  const {
+    rows: templates, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchTemplatesPage, { initialFilters: { search: '' } });
+
+  useEffect(() => {
+    api.get('/whatsapp/accounts', { params: { limit: 1000 } })
+      .then(res => setOfficialAccounts(res.data.rows.filter(a => a.provider === 'meta_cloud')))
+      .catch(() => alert.error('Failed to load accounts'));
+  }, []);
 
   const createTemplate = async () => {
     if (!form.name || !form.body) {
@@ -41,7 +42,7 @@ const Templates = () => {
       alert.success('Template created');
       setShowCreate(false);
       setForm({ name: '', language: 'en', category: 'marketing', body: '', header: '', footer: '', whatsappAccountId: '' });
-      fetchTemplates();
+      reload();
     } catch (err) {
       alert.error('Failed to create');
     }
@@ -52,7 +53,7 @@ const Templates = () => {
     try {
       await api.delete(`/templates/${id}`);
       alert.success('Template deleted');
-      fetchTemplates();
+      reload();
     } catch (err) {
       alert.error('Failed to delete');
     }
@@ -63,7 +64,7 @@ const Templates = () => {
     try {
       await api.post(`/templates/${id}/submit`);
       alert.success('Submitted to Meta for approval');
-      fetchTemplates();
+      reload();
     } catch (err) {
       alert.error(err.response?.data?.error || 'Failed to submit template');
     } finally {
@@ -76,7 +77,7 @@ const Templates = () => {
     try {
       const res = await api.post('/templates/sync', { whatsappAccountId });
       alert.success(res.data.message || 'Synced');
-      fetchTemplates();
+      reload();
     } catch (err) {
       alert.error(err.response?.data?.error || 'Failed to sync templates');
     } finally {
@@ -86,18 +87,30 @@ const Templates = () => {
 
   const statusColors = { draft: '#6b7280', pending: '#f59e0b', approved: '#22c55e', rejected: '#ef4444' };
 
-  if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
+  if (loading && templates.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
     <div style={{ padding: '24px 28px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Message Templates</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>Prepare templates for Meta Cloud API approval</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} templates &middot; Prepare templates for Meta Cloud API approval</p>
         </div>
         <button onClick={() => setShowCreate(true)} style={styles.primaryBtn}>
           <FiPlus size={18} /> New Template
         </button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input
+          value={filters.search}
+          onChange={e => setFilters({ ...filters, search: e.target.value })}
+          placeholder="Search templates..."
+          style={{ ...styles.input, maxWidth: 240 }}
+        />
+        {filters.search && (
+          <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>
+        )}
       </div>
 
       {officialAccounts.length > 0 && (
@@ -220,9 +233,11 @@ const Templates = () => {
         <div style={{ textAlign: 'center', padding: 60, color: '#9ca3af' }}>
           <FiFileText size={48} style={{ opacity: 0.3, marginBottom: 12 }} />
           <h3 style={{ color: '#6b7280', margin: '0 0 8px' }}>No templates yet</h3>
-          <p style={{ margin: 0, fontSize: 16 }}>Create templates for Meta Cloud API campaigns.</p>
+          <p style={{ margin: 0, fontSize: 16 }}>{filters.search ? 'No templates match this search.' : 'Create templates for Meta Cloud API campaigns.'}</p>
         </div>
       )}
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };

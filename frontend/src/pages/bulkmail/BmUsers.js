@@ -1,9 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import alert from '../../utils/alert';
 import { FiPlus, FiUserCheck, FiUserX, FiUsers, FiX, FiEdit2, FiLogIn } from 'react-icons/fi';
+import usePaginatedList from '../../hooks/usePaginatedList';
+import Pagination from '../../components/Pagination';
 
 const ACCENT = '#3B82F6';
 const PHONE_REGEX = /^\d{12}$/;
@@ -12,33 +14,34 @@ const ROLE_RANK = { super_admin: 4, admin: 3, reseller: 2, user: 1 };
 const BmUsers = () => {
   const { user: currentUser, impersonate } = useAuth();
   const navigate = useNavigate();
-  const [users, setUsers] = useState([]);
+  const [resellers, setResellers] = useState([]);
   const [showCreate, setShowCreate] = useState(false);
   const [editUser, setEditUser] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ name: '', phone: '', email: '', password: '', role: 'user' });
   const [editForm, setEditForm] = useState({ name: '', phone: '', email: '', role: 'user', perHrLimit: 100, password: '', tenantId: '' });
-  const [filters, setFilters] = useState({ role: '', tenantId: '', search: '' });
 
-  const fetchUsers = useCallback(async () => {
-    try { const res = await api.get('/bulkmail/users'); setUsers(res.data.users || []); }
-    catch { alert.error('Failed to load users'); }
-    finally { setLoading(false); }
+  const fetchUsers = useCallback(async (params) => {
+    const res = await api.get('/bulkmail/users', { params });
+    setResellers(res.data.resellers || []);
+    return res.data;
   }, []);
 
-  useEffect(() => { fetchUsers(); }, [fetchUsers]);
+  const {
+    rows: users, total, totalPages, page, setPage, limit,
+    filters, setFilters, resetFilters, loading, reload,
+  } = usePaginatedList(fetchUsers, { initialFilters: { role: '', tenantId: '', search: '' } });
 
   const createUser = async () => {
     if (!form.name || !form.phone || !form.password) { alert.error('Name, phone and password are required'); return; }
     if (!PHONE_REGEX.test(form.phone)) { alert.error('Mobile number must be exactly 12 digits (country code + number), e.g. 919876543210'); return; }
     try {
       await api.post('/bulkmail/users', form);
-      alert.success('User created'); setShowCreate(false); setForm({ name: '', phone: '', email: '', password: '', role: 'user' }); fetchUsers();
+      alert.success('User created'); setShowCreate(false); setForm({ name: '', phone: '', email: '', password: '', role: 'user' }); reload();
     } catch (err) { alert.error(err.response?.data?.error || 'Failed to create'); }
   };
 
   const toggleActive = async (id, isActive) => {
-    try { await api.put(`/bulkmail/users/${id}`, { isActive: !isActive }); alert.success(isActive ? 'User deactivated' : 'User activated'); fetchUsers(); }
+    try { await api.put(`/bulkmail/users/${id}`, { isActive: !isActive }); alert.success(isActive ? 'User deactivated' : 'User activated'); reload(); }
     catch { alert.error('Failed to update'); }
   };
 
@@ -56,7 +59,7 @@ const BmUsers = () => {
       if (editForm.password) data.password = editForm.password;
       if (editForm.role === 'user' && editForm.tenantId) data.tenantId = parseInt(editForm.tenantId);
       await api.put(`/bulkmail/users/${editUser.id}`, data);
-      alert.success('User updated'); setEditUser(null); fetchUsers();
+      alert.success('User updated'); setEditUser(null); reload();
     } catch (err) { alert.error(err.response?.data?.error || 'Failed to update'); }
   };
 
@@ -73,30 +76,19 @@ const BmUsers = () => {
 
   const roleColors = { super_admin: '#7c3aed', admin: '#db2777', reseller: '#2563eb', user: '#059669' };
 
-  const resellers = users.filter((u) => u.role === 'reseller');
   const tenantName = (u) => {
     if (u.role !== 'user') return '-';
-    return users.find((x) => x.id === u.tenantId)?.name || '-';
+    return resellers.find((x) => x.id === u.tenantId)?.name || '-';
   };
 
-  const filteredUsers = users.filter((u) => {
-    if (filters.role && u.role !== filters.role) return false;
-    if (filters.tenantId && String(u.tenantId) !== String(filters.tenantId)) return false;
-    if (filters.search) {
-      const q = filters.search.toLowerCase();
-      if (!(u.name || '').toLowerCase().includes(q) && !(u.phone || '').includes(q) && !(u.email || '').toLowerCase().includes(q)) return false;
-    }
-    return true;
-  });
-
-  if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
+  if (loading && users.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
     <div style={{ padding: '24px 28px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Users</h2>
-          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{filteredUsers.length} of {users.length} users</p>
+          <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} users</p>
         </div>
         <button onClick={() => setShowCreate(true)} style={styles.primaryBtn}><FiPlus size={18} /> Add User</button>
       </div>
@@ -124,7 +116,7 @@ const BmUsers = () => {
           </select>
         )}
         {(filters.role || filters.tenantId || filters.search) && (
-          <button onClick={() => setFilters({ role: '', tenantId: '', search: '' })} style={styles.secondaryBtn}>Clear Filters</button>
+          <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>
         )}
       </div>
 
@@ -194,7 +186,7 @@ const BmUsers = () => {
         <table style={styles.table}>
           <thead><tr><th style={styles.th}>Name</th><th style={styles.th}>Phone</th><th style={styles.th}>Email</th><th style={styles.th}>Role</th><th style={styles.th}>Reseller</th><th style={styles.th}>Limit/hr</th><th style={styles.th}>Status</th><th style={styles.th}>Actions</th></tr></thead>
           <tbody>
-            {filteredUsers.map(u => (
+            {users.map(u => (
               <tr key={u.id} style={styles.tr}>
                 <td style={styles.td}><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><div style={styles.avatar}>{u.name?.[0]?.toUpperCase()}</div><span style={{ fontWeight: 500, color: '#111827' }}>{u.name}</span></div></td>
                 <td style={{ ...styles.td, color: '#6b7280' }}>{u.phone || '-'}</td>
@@ -220,10 +212,12 @@ const BmUsers = () => {
             ))}
           </tbody>
         </table>
-        {filteredUsers.length === 0 && !loading && (
+        {total === 0 && !loading && (
           <div style={{ padding: 60, textAlign: 'center', color: '#9ca3af' }}><FiUsers size={36} style={{ opacity: 0.3, marginBottom: 8 }} /><p style={{ margin: 0, fontWeight: 500, color: '#6b7280' }}>No users found</p></div>
         )}
       </div>
+
+      <Pagination page={page} totalPages={totalPages} total={total} limit={limit} onPageChange={setPage} accent={ACCENT} />
     </div>
   );
 };

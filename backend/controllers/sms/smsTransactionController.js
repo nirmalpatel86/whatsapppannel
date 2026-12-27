@@ -3,10 +3,11 @@ const { SmsUser } = require('../../models/sms');
 const smsWalletService = require('../../services/smsWalletService');
 const { Op } = require('sequelize');
 const { getVisibleTenantIds } = require('../../utils/scopeHelper');
+const { parsePagination, paginated } = require('../../utils/pagination');
 
 exports.list = async (req, res) => {
   try {
-    const { userId, page = 1, limit = 50, type, startDate, endDate } = req.query;
+    const { userId, type, startDate, endDate } = req.query;
 
     let targetUserId = userId || req.user.id;
 
@@ -32,23 +33,18 @@ exports.list = async (req, res) => {
       if (endDate) where.createdAt[Op.lte] = new Date(endDate);
     }
 
-    const transactions = await Transaction.findAndCountAll({
+    const pagination = parsePagination(req.query);
+    const { rows: transactions, count } = await Transaction.findAndCountAll({
       where,
       include: [
         { model: CoreUser, as: 'performer', attributes: ['id', 'name', 'email', 'role'] },
       ],
       order: [['createdAt', 'DESC']],
-      limit: parseInt(limit),
-      offset: (parseInt(page) - 1) * parseInt(limit),
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
 
-    res.json({
-      transactions: transactions.rows,
-      total: transactions.count,
-      page: parseInt(page),
-      totalPages: Math.ceil(transactions.count / parseInt(limit)),
-      wallet,
-    });
+    res.json({ ...paginated(transactions, count, pagination), wallet });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

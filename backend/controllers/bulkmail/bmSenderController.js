@@ -1,20 +1,35 @@
 const { BmSender, BmSmtp, BmSenderGroup, BmUser } = require('../../models/bulkmail');
 const { Op } = require('sequelize');
 const { getVisibleTenantIds } = require('../../utils/scopeHelper');
+const { parsePagination, paginated } = require('../../utils/pagination');
 
 exports.list = async (req, res) => {
   try {
+    const { search } = req.query;
     const tenantId = req.user.role === 'super_admin'
       ? (req.query.tenantId || req.user.tenantId)
       : { [Op.in]: await getVisibleTenantIds(BmUser, req.user) };
-    const senders = await BmSender.findAll({
-      where: { tenantId },
+
+    const where = { tenantId };
+    if (search) {
+      where[Op.or] = [
+        { name: { [Op.like]: `%${search}%` } },
+        { email: { [Op.like]: `%${search}%` } },
+      ];
+    }
+
+    const pagination = parsePagination(req.query);
+    const { rows: senders, count } = await BmSender.findAndCountAll({
+      where,
       include: [
         { model: BmSmtp, attributes: ['id', 'name', 'host'] },
         { model: BmSenderGroup, attributes: ['id', 'name'] },
       ],
+      order: [['createdAt', 'DESC']],
+      limit: pagination.limit,
+      offset: pagination.offset,
     });
-    res.json({ senders });
+    res.json(paginated(senders, count, pagination));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
