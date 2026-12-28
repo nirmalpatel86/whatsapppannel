@@ -102,7 +102,7 @@ const BmContacts = () => {
   };
 
   const renderFormFields = (f, setF) => (
-    <div style={styles.modalGrid}>
+    <div className="rp-form-grid" style={styles.modalGrid}>
       <div style={styles.field}><label style={styles.label}><FiMail size={13} style={{ marginRight: 4 }} /> Email *</label><input type="email" value={f.email} onChange={e => setF(prev => ({ ...prev, email: e.target.value }))} style={styles.input} placeholder="user@example.com" /></div>
       <div style={styles.field}><label style={styles.label}>Name</label><input value={f.name} onChange={e => setF(prev => ({ ...prev, name: e.target.value }))} style={styles.input} /></div>
       <div style={styles.field}><label style={styles.label}>Phone</label><input value={f.phone} onChange={e => setF(prev => ({ ...prev, phone: e.target.value }))} style={styles.input} /></div>
@@ -115,14 +115,14 @@ const BmContacts = () => {
   const allSelected = contacts.length > 0 && selected.size === contacts.length;
 
   return (
-    <div style={{ padding: '24px 28px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
+      <div className="rp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Email Contacts</h2>
           <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} contacts total</p>
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <div style={styles.searchBox}>
+        <div className="rp-actions" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <div className="rp-search" style={styles.searchBox}>
             <FiSearch size={15} color="#9ca3af" />
             <input value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} placeholder="Search contacts..." style={styles.searchInput} />
             {search && <button onClick={() => { setSearch(''); setPage(1); }} style={styles.clearIcon}><FiX size={14} /></button>}
@@ -141,8 +141,8 @@ const BmContacts = () => {
       )}
 
       {showAdd && (
-        <div style={styles.modalOverlay} onClick={() => setShowAdd(false)}>
-          <div style={styles.modal} onClick={e => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => setShowAdd(false)}>
+          <div className="rp-modal" style={styles.modal} onClick={e => e.stopPropagation()}>
             <div style={styles.modalHeader}><h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Add New Contact</h3><button onClick={() => setShowAdd(false)} style={styles.closeBtn}><FiX size={18} /></button></div>
             <div style={styles.modalBody}>{renderFormFields(addForm, setAddForm)}</div>
             <div style={styles.modalFooter}><button onClick={() => setShowAdd(false)} style={styles.outlineBtn}>Cancel</button><button onClick={addContact} disabled={submitting} style={styles.primaryBtn}>{submitting ? 'Adding...' : 'Add Contact'}</button></div>
@@ -151,8 +151,8 @@ const BmContacts = () => {
       )}
 
       {showEdit && (
-        <div style={styles.modalOverlay} onClick={() => setShowEdit(null)}>
-          <div style={styles.modal} onClick={e => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => setShowEdit(null)}>
+          <div className="rp-modal" style={styles.modal} onClick={e => e.stopPropagation()}>
             <div style={styles.modalHeader}><div><h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Edit Contact</h3><p style={{ margin: '4px 0 0', fontSize: 15, color: '#6b7280' }}>{showEdit.email}</p></div><button onClick={() => setShowEdit(null)} style={styles.closeBtn}><FiX size={18} /></button></div>
             <div style={styles.modalBody}>{renderFormFields(editForm, setEditForm)}</div>
             <div style={styles.modalFooter}><button onClick={() => setShowEdit(null)} style={styles.outlineBtn}>Cancel</button><button onClick={saveEdit} disabled={submitting} style={styles.primaryBtn}>{submitting ? 'Saving...' : 'Save Changes'}</button></div>
@@ -161,8 +161,8 @@ const BmContacts = () => {
       )}
 
       {showBulk && (
-        <div style={styles.modalOverlay} onClick={() => setShowBulk(false)}>
-          <div style={{ ...styles.modal, maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => setShowBulk(false)}>
+          <div className="rp-modal" style={{ ...styles.modal, maxWidth: 520 }} onClick={e => e.stopPropagation()}>
             <div style={styles.modalHeader}><h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Bulk Upload Contacts</h3><button onClick={() => setShowBulk(false)} style={styles.closeBtn}><FiX size={18} /></button></div>
             <div style={styles.modalBody}>
               <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: 16, marginBottom: 20 }}>
@@ -191,7 +191,7 @@ const BmContacts = () => {
         </div>
       )}
 
-      <div style={styles.tableWrapper}>
+      <div className="rp-table-wrap" style={styles.tableWrapper}>
         <table style={styles.table}>
           <thead>
             <tr>
@@ -269,7 +269,7 @@ const styles = {
   modalBody: { padding: '20px 24px', overflow: 'auto', flex: 1 },
   modalGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 },
   modalFooter: { display: 'flex', justifyContent: 'flex-end', gap: 12, padding: '16px 24px', borderTop: '1px solid #f3f4f6', background: '#f9fafb', flexShrink: 0 },
-  tableWrapper: { background: 'white', borderRadius: 14, overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.04)', border: '1px solid #e5e7eb' },
+  tableWrapper: { background: 'white', borderRadius: 14, overflow: 'auto', boxShadow: '0 1px 3px rgba(0,0,0,0.04)', border: '1px solid #e5e7eb' },
   table: { width: '100%', borderCollapse: 'collapse' },
   th: { textAlign: 'left', padding: '12px 16px', borderBottom: '2px solid #f3f4f6', fontSize: 13, fontWeight: 600, color: '#9ca3af', background: '#f9fafb', textTransform: 'uppercase', letterSpacing: 0.5 },
   tr: { borderBottom: '1px solid #f3f4f6' },

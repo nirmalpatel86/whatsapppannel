@@ -38,7 +38,7 @@ const WhatsappConnectionHistory = () => {
   useEffect(() => { fetchConnections(); }, [fetchConnections]);
 
   return (
-    <div style={{ padding: '24px 28px' }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
       <div style={{ marginBottom: 24 }}>
         <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Connection History</h2>
         <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>Connect/disconnect/QR events for your WhatsApp accounts (last 30 days).</p>
@@ -52,7 +52,7 @@ const WhatsappConnectionHistory = () => {
             {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </div>
-        <div style={{ overflowX: 'auto' }}>
+        <div className="rp-table-wrap" style={{ overflowX: 'auto' }}>
           <table style={styles.table}>
             <thead>
               <tr>

@@ -58,6 +58,7 @@ import BmApiKeys from './pages/bulkmail/BmApiKeys';
 import BmReports from './pages/bulkmail/BmReports';
 
 import './App.css';
+import './styles/responsive.css';
 
 const SERVICE_DASHBOARD = {
   whatsapp: '/dashboard',

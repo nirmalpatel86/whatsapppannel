@@ -51,13 +51,13 @@ const SmsDashboard = () => {
   };
 
   return (
-    <div style={{ padding: '24px 28px' }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
       <div style={{ marginBottom: 24 }}>
         <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>SMS Dashboard</h2>
         <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>Welcome back, {user?.name}</p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginBottom: 28 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 16, marginBottom: 28 }}>
         {cards.map((card, i) => (
           <div key={i} style={styles.statCard}>
             <div style={{ ...styles.statIcon, background: `${card.color}15`, color: card.color }}>
@@ -76,6 +76,7 @@ const SmsDashboard = () => {
         {recentCampaigns.length === 0 ? (
           <p style={{ color: '#9ca3af', fontSize: 16 }}>No campaigns yet</p>
         ) : (
+          <div className="rp-table-wrap">
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr>
@@ -107,6 +108,7 @@ const SmsDashboard = () => {
               })}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </div>

@@ -62,7 +62,7 @@ const Recharge = () => {
   if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
-    <div style={{ padding: '24px 28px' }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
       <div style={{ marginBottom: 24 }}>
         <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Recharge</h2>
         <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>
@@ -154,7 +154,7 @@ const Recharge = () => {
                 min="1"
                 step="0.01"
               />
-              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+              <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
                 {quickAmounts.map(qa => (
                   <button key={qa} onClick={() => setAmount(String(qa))} style={styles.quickBtn}>
                     +₹{qa}
@@ -205,7 +205,7 @@ const styles = {
   walletCard: {
     background: 'white', borderRadius: 14, padding: 24,
     boxShadow: '0 1px 3px rgba(0,0,0,0.04)', marginBottom: 16, border: '1px solid #e5e7eb',
-    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+    display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16,
   },
   pricingCard: {
     background: 'white', borderRadius: 14, padding: 20,
@@ -226,7 +226,7 @@ const styles = {
     borderRadius: 10, fontSize: 16, outline: 'none', boxSizing: 'border-box', background: '#f9fafb',
   },
   userGrid: {
-    display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+    display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))',
     gap: 10, maxHeight: 320, overflow: 'auto',
   },
   userItem: {

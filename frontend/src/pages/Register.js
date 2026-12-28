@@ -47,8 +47,8 @@ const Register = () => {
   ];
 
   return (
-    <div style={styles.container}>
-      <div style={styles.leftPanel}>
+    <div style={styles.container} className="rp-auth-container">
+      <div style={styles.leftPanel} className="rp-auth-left">
         <div>
           <div style={styles.logoWrapper}>
             <span style={styles.logoText}>Leadofy</span>
@@ -57,7 +57,7 @@ const Register = () => {
           <p style={styles.tagline}>Simplifying Business Communication</p>
         </div>
       </div>
-      <div style={styles.rightPanel}>
+      <div style={styles.rightPanel} className="rp-auth-right">
         <div style={styles.card}>
           <div style={styles.header}>
             <h1 style={styles.title}>Create Account</h1>

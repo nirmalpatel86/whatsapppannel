@@ -1,0 +1,123 @@
+/*
+ * Shared responsive layer for all 3 panels (WhatsApp / SMS / BulkMail).
+ * These classes are ADDITIVE: pages keep their existing inline `style`
+ * objects for colors/spacing, and add one of these classNames alongside
+ * to get mobile behavior. See CLAUDE.md for the full convention.
+ *
+ * Breakpoints: >1024 desktop, 768-1024 tablet, <768 mobile, <480 small phone.
+ */
+
+/* Page root wrapper: scales down the usual 24-28px desktop padding. */
+.rp-page {
+  padding: 28px;
+}
+@media (max-width: 768px) {
+  .rp-page { padding: 16px !important; }
+}
+@media (max-width: 480px) {
+  .rp-page { padding: 12px !important; }
+}
+
+/* Page header row: title block + action buttons. Wraps instead of
+   squeezing on narrow screens. */
+.rp-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+@media (max-width: 640px) {
+  .rp-header { align-items: flex-start; }
+  .rp-header > * { width: 100%; }
+}
+
+/* Action button row (Add / Bulk upload / Search etc). */
+.rp-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 640px) {
+  .rp-actions { width: 100%; }
+  .rp-actions > button { flex: 1 1 auto; justify-content: center; }
+}
+
+/* Search box: fixed desktop width, full width once stacked on mobile. */
+.rp-search {
+  display: flex;
+  align-items: center;
+}
+@media (max-width: 640px) {
+  .rp-search { width: 100%; flex: 1 1 100%; }
+  .rp-search input { width: 100% !important; }
+}
+
+/* Table wrapper: horizontal scroll instead of clipped/broken columns. */
+.rp-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+/* Only tables with many columns (e.g. 6+) need a scroll floor so cells don't
+   get crushed illegibly; add this explicitly per-table when that happens. */
+.rp-table-wrap.rp-table-wide table {
+  min-width: 640px;
+}
+
+/* Two-column (or wider) form grids inside modals: collapse to 1 column. */
+.rp-form-grid {
+  display: grid;
+}
+@media (max-width: 640px) {
+  .rp-form-grid { grid-template-columns: 1fr !important; }
+}
+
+/* Modal overlay/box: full-bleed on small screens with safe side padding. */
+.rp-modal-overlay {
+  padding: 16px;
+}
+@media (max-width: 480px) {
+  .rp-modal-overlay { padding: 8px; }
+}
+.rp-modal {
+  max-height: 92vh;
+}
+@media (max-width: 480px) {
+  .rp-modal { max-width: 100% !important; width: 100% !important; border-radius: 12px !important; }
+}
+
+/* Login / Register split-screen: stack vertically on tablet, drop the
+   left branding panel entirely on small phones so the form gets the
+   whole screen. */
+.rp-auth-container {
+  display: flex;
+}
+@media (max-width: 860px) {
+  .rp-auth-container { flex-direction: column; min-height: auto !important; }
+  .rp-auth-left { padding: 28px 24px !important; }
+  .rp-auth-right { padding: 24px !important; }
+}
+@media (max-width: 480px) {
+  .rp-auth-left { display: none !important; }
+  .rp-auth-right { padding: 20px 16px !important; }
+}
+
+/* Quill rich-text editor toolbar (BulkMail templates/compose): let its
+   button groups wrap instead of overflowing on a narrow phone. */
+@media (max-width: 640px) {
+  .ql-toolbar.ql-snow {
+    display: flex !important;
+    flex-wrap: wrap !important;
+  }
+}
+
+/* Stat/card/quick-action grids: let auto-fit/auto-fill tracks shrink below
+   their minmax() floor instead of overflowing the viewport. Apply to any
+   grid whose minimum track can exceed a small phone's width. */
+.rp-grid-safe {
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)) !important;
+}
+@media (max-width: 480px) {
+  .rp-grid-safe { grid-template-columns: 1fr !important; }
+}

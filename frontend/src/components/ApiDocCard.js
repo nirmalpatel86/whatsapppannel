@@ -27,38 +27,42 @@ const ApiDocCard = ({ title, endpoint, headers = [], parameters = [], curlCode, 
 
       <div style={styles.section}>
         <div style={styles.sectionTitle}>Headers</div>
-        <table style={styles.table}>
-          <tbody>
-            {headers.map((h) => (
-              <tr key={h.key} style={{ borderBottom: '1px solid #f3f4f6' }}>
-                <td style={{ ...styles.td, color: '#dc2626', fontFamily: 'monospace', width: 180 }}>{h.key}</td>
-                <td style={styles.td}>{h.value}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="rp-table-wrap">
+          <table style={styles.table}>
+            <tbody>
+              {headers.map((h) => (
+                <tr key={h.key} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                  <td style={{ ...styles.td, color: '#dc2626', fontFamily: 'monospace', width: 180 }}>{h.key}</td>
+                  <td style={styles.td}>{h.value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div style={styles.section}>
         <div style={styles.sectionTitle}>Parameters</div>
-        <table style={styles.table}>
-          <thead>
-            <tr>
-              <th style={styles.th}>Field</th>
-              <th style={styles.th}>Type</th>
-              <th style={styles.th}>Description</th>
-            </tr>
-          </thead>
-          <tbody>
-            {parameters.map((p) => (
-              <tr key={p.field} style={{ borderBottom: '1px solid #f3f4f6' }}>
-                <td style={{ ...styles.td, color: '#dc2626', fontFamily: 'monospace' }}>{p.field}</td>
-                <td style={{ ...styles.td, color: '#6b7280' }}>{p.type}</td>
-                <td style={styles.td}>{p.description}</td>
+        <div className="rp-table-wrap">
+          <table style={styles.table}>
+            <thead>
+              <tr>
+                <th style={styles.th}>Field</th>
+                <th style={styles.th}>Type</th>
+                <th style={styles.th}>Description</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {parameters.map((p) => (
+                <tr key={p.field} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                  <td style={{ ...styles.td, color: '#dc2626', fontFamily: 'monospace' }}>{p.field}</td>
+                  <td style={{ ...styles.td, color: '#6b7280' }}>{p.type}</td>
+                  <td style={styles.td}>{p.description}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div style={styles.section}>

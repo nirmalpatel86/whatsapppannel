@@ -43,8 +43,8 @@ const BmReports = () => {
   if (loading && campaignStats.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
-    <div style={{ padding: '24px 28px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
+      <div className="rp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Reports & Analytics</h2>
           <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>Email campaign performance overview</p>
@@ -75,7 +75,7 @@ const BmReports = () => {
         <StatBox icon={FiBarChart2} label="Open Rate" value={`${summary.totalSent > 0 ? ((summary.opened / summary.totalSent) * 100).toFixed(1) : 0}%`} color="#374151" />
       </div>
 
-      <div style={styles.tableWrapper}>
+      <div className="rp-table-wrap" style={styles.tableWrapper}>
         <h3 style={{ margin: '0 0 12px', padding: '16px 16px 0', fontSize: 17, fontWeight: 600, color: '#111827' }}>Campaign Performance</h3>
         <table style={styles.table}>
           <thead>

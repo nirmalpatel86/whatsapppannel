@@ -62,7 +62,7 @@ const SmsRecharge = () => {
   if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
-    <div style={{ padding: '24px 28px' }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
       <div style={{ marginBottom: 24 }}>
         <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>SMS Recharge</h2>
         <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>
@@ -70,7 +70,7 @@ const SmsRecharge = () => {
         </p>
       </div>
 
-      <div style={styles.walletCard}>
+      <div style={{ ...styles.walletCard, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <div style={{ fontSize: 15, color: '#6b7280', marginBottom: 4 }}>Your SMS Balance</div>
           <div style={{ fontSize: 34, fontWeight: 700, color: ACCENT }}>
@@ -178,7 +178,7 @@ const styles = {
   field: { marginBottom: 16 },
   label: { display: 'block', marginBottom: 6, fontWeight: 500, color: '#374151', fontSize: 15 },
   input: { width: '100%', padding: '10px 12px', border: '1px solid #e5e7eb', borderRadius: 10, fontSize: 16, outline: 'none', boxSizing: 'border-box', background: '#f9fafb' },
-  userGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 10, maxHeight: 320, overflow: 'auto' },
+  userGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))', gap: 10, maxHeight: 320, overflow: 'auto' },
   userItem: { display: 'flex', alignItems: 'center', gap: 12, padding: 12, border: '2px solid #e5e7eb', borderRadius: 12, cursor: 'pointer', transition: 'border-color 0.2s, background 0.2s' },
   avatar: { width: 36, height: 36, borderRadius: '50%', background: '#374151', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, fontSize: 17, flexShrink: 0 },
   selectedBanner: { display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', background: ACCENT + '10', border: `1px solid ${ACCENT}`, borderRadius: 10, fontSize: 16, marginBottom: 16, color: '#111827' },

@@ -94,8 +94,8 @@ const SmsGroups = () => {
   const availableContacts = filteredContacts.filter(c => !existingIds.includes(c.id));
 
   return (
-    <div style={{ padding: '24px 28px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
+      <div className="rp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Contact Groups</h2>
           <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} groups</p>
@@ -116,14 +116,14 @@ const SmsGroups = () => {
       </div>
 
       {showCreate && (
-        <div style={styles.modalOverlay} onClick={() => { setShowCreate(false); setEditItem(null); }}>
-          <div style={styles.modal} onClick={e => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => { setShowCreate(false); setEditItem(null); }}>
+          <div className="rp-modal" style={styles.modal} onClick={e => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>{editItem ? 'Edit Group' : 'Create Group'}</h3>
               <button onClick={() => { setShowCreate(false); setEditItem(null); }} style={{ ...styles.iconBtn, padding: 6, borderRadius: 8, background: '#f3f4f6' }}><FiX size={18} /></button>
             </div>
             <div style={styles.modalBody}>
-              <div style={styles.formGrid}>
+              <div className="rp-form-grid" style={styles.formGrid}>
                 <div style={styles.field}>
                   <label style={styles.label}>Name *</label>
                   <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} style={styles.input} placeholder="Group name" />

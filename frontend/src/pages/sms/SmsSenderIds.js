@@ -79,8 +79,8 @@ const SmsSenderIds = () => {
   const statusColors = { pending: { bg: '#fef3c7', color: '#92400e' }, approved: { bg: '#d1fae5', color: '#065f46' }, rejected: { bg: '#fee2e2', color: '#991b1b' } };
 
   return (
-    <div style={{ padding: '24px 28px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
+      <div className="rp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Sender IDs</h2>
           <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} sender IDs</p>
@@ -101,14 +101,14 @@ const SmsSenderIds = () => {
       </div>
 
       {showCreate && (
-        <div style={styles.modalOverlay} onClick={() => setShowCreate(false)}>
-          <div style={styles.modal} onClick={e => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => setShowCreate(false)}>
+          <div className="rp-modal" style={styles.modal} onClick={e => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>{editItem ? 'Edit Sender ID' : 'Add Sender ID'}</h3>
               <button onClick={() => setShowCreate(false)} style={{ ...styles.iconBtn, padding: 6, borderRadius: 8, background: '#f3f4f6' }}><FiX size={18} /></button>
             </div>
             <div style={styles.modalBody}>
-              <div style={styles.formGrid}>
+              <div className="rp-form-grid" style={styles.formGrid}>
                 <div style={styles.field}>
                   <label style={styles.label}>Sender ID * (max 11 chars)</label>
                   <input value={form.senderId} onChange={e => setForm(f => ({ ...f, senderId: e.target.value.toUpperCase() }))} style={styles.input} placeholder="MYSMSID" maxLength={11} />
@@ -134,7 +134,7 @@ const SmsSenderIds = () => {
         </div>
       )}
 
-      <div style={styles.tableWrapper}>
+      <div className="rp-table-wrap" style={styles.tableWrapper}>
         <table style={styles.table}>
           <thead>
             <tr>
@@ -199,7 +199,7 @@ const styles = {
   field: { marginBottom: 0 },
   label: { display: 'block', marginBottom: 6, fontWeight: 500, color: '#374151', fontSize: 15 },
   input: { width: '100%', padding: '10px 12px', border: '1px solid #e5e7eb', borderRadius: 10, fontSize: 16, outline: 'none', boxSizing: 'border-box', background: '#f9fafb' },
-  tableWrapper: { background: 'white', borderRadius: 14, overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.04)', border: '1px solid #e5e7eb' },
+  tableWrapper: { background: 'white', borderRadius: 14, overflow: 'auto', boxShadow: '0 1px 3px rgba(0,0,0,0.04)', border: '1px solid #e5e7eb' },
   table: { width: '100%', borderCollapse: 'collapse' },
   th: { textAlign: 'left', padding: '12px 14px', borderBottom: '2px solid #f3f4f6', fontSize: 13, fontWeight: 600, color: '#9ca3af', background: '#f9fafb', textTransform: 'uppercase', letterSpacing: 0.5 },
   td: { padding: '12px 14px', fontSize: 15, color: '#374151' },

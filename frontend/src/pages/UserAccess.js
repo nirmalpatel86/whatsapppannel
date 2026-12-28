@@ -66,7 +66,7 @@ const UserAccess = () => {
   if (loading && users.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
-    <div style={{ padding: '24px 28px' }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
       <div style={{ marginBottom: 24 }}>
         <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Portal Access</h2>
         <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>
@@ -75,7 +75,7 @@ const UserAccess = () => {
         </p>
       </div>
 
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+      <div className="rp-search" style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
         <input
           value={filters.search}
           onChange={e => setFilters({ ...filters, search: e.target.value })}
@@ -87,7 +87,7 @@ const UserAccess = () => {
         )}
       </div>
 
-      <div style={styles.card}>
+      <div className="rp-table-wrap" style={styles.card}>
         <table style={styles.table}>
           <thead>
             <tr>
