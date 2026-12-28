@@ -8,14 +8,20 @@ const { parsePagination, paginated } = require('../../utils/pagination');
 const PORTAL = 'bulkmail';
 const CATEGORIES = ['api', 'quick', 'campaign'];
 
+// super_admin and admin manage SMTP infrastructure platform-wide, so they see (and can
+// edit/delete/test) every tenant's servers, not just their own tenant tree — unlike
+// resellers/users, who stay scoped to getVisibleTenantIds.
+const SEES_ALL_SMTP_ROLES = ['super_admin', 'admin'];
+
 exports.list = async (req, res) => {
   try {
-    const { search, type, status } = req.query;
-    const tenantId = req.user.role === 'super_admin'
-      ? (req.query.tenantId || req.user.tenantId)
-      : { [Op.in]: await getVisibleTenantIds(BmUser, req.user) };
-
-    const where = { tenantId };
+    const { search, type, status, tenantId: tenantFilter } = req.query;
+    const where = {};
+    if (SEES_ALL_SMTP_ROLES.includes(req.user.role)) {
+      if (tenantFilter) where.tenantId = tenantFilter;
+    } else {
+      where.tenantId = { [Op.in]: await getVisibleTenantIds(BmUser, req.user) };
+    }
     if (type) where.type = type;
     if (status) where.isActive = status === 'active';
     if (search) {
@@ -43,7 +49,7 @@ exports.get = async (req, res) => {
   try {
     const server = await BmSmtp.findByPk(req.params.id);
     if (!server) return res.status(404).json({ error: 'SMTP server not found' });
-    if (req.user.role !== 'super_admin') {
+    if (!SEES_ALL_SMTP_ROLES.includes(req.user.role)) {
       const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
       if (!visibleTenantIds.includes(server.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
@@ -57,7 +63,7 @@ exports.get = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const tenantId = req.user.role === 'super_admin'
+    const tenantId = SEES_ALL_SMTP_ROLES.includes(req.user.role)
       ? (req.body.tenantId || req.user.tenantId)
       : req.user.tenantId;
 
@@ -82,7 +88,7 @@ exports.update = async (req, res) => {
   try {
     const server = await BmSmtp.findByPk(req.params.id);
     if (!server) return res.status(404).json({ error: 'SMTP server not found' });
-    if (req.user.role !== 'super_admin') {
+    if (!SEES_ALL_SMTP_ROLES.includes(req.user.role)) {
       const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
       if (!visibleTenantIds.includes(server.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
@@ -112,7 +118,7 @@ exports.test = async (req, res) => {
   try {
     const server = await BmSmtp.findByPk(req.params.id);
     if (!server) return res.status(404).json({ error: 'SMTP server not found' });
-    if (req.user.role !== 'super_admin') {
+    if (!SEES_ALL_SMTP_ROLES.includes(req.user.role)) {
       const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
       if (!visibleTenantIds.includes(server.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });
@@ -138,7 +144,7 @@ exports.remove = async (req, res) => {
   try {
     const server = await BmSmtp.findByPk(req.params.id);
     if (!server) return res.status(404).json({ error: 'SMTP server not found' });
-    if (req.user.role !== 'super_admin') {
+    if (!SEES_ALL_SMTP_ROLES.includes(req.user.role)) {
       const visibleTenantIds = await getVisibleTenantIds(BmUser, req.user);
       if (!visibleTenantIds.includes(server.tenantId)) {
         return res.status(403).json({ error: 'Access denied' });

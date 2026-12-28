@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import api from '../../services/api';
 import alert from '../../utils/alert';
-import { FiShare2, FiSave } from 'react-icons/fi';
+import { FiShare2, FiSave, FiX } from 'react-icons/fi';
 import usePaginatedList from '../../hooks/usePaginatedList';
 import Pagination from '../../components/Pagination';
 
@@ -19,6 +19,7 @@ const BmSmtpAssign = () => {
   const [resellers, setResellers] = useState([]);
   const [edits, setEdits] = useState({}); // userId -> { api, quick, campaign, perHrLimit }
   const [savingId, setSavingId] = useState(null);
+  const [serverSearch, setServerSearch] = useState({}); // `${userId}:${category}` -> search string
 
   const fetchData = useCallback(async (params) => {
     const res = await api.get('/bulkmail/smtp/assignments', { params });
@@ -113,7 +114,9 @@ const BmSmtpAssign = () => {
           </select>
         )}
         {(filters.role || filters.tenantId || filters.search) && (
-          <button onClick={resetFilters} style={styles.secondaryBtn}>Clear Filters</button>
+          <button onClick={resetFilters} style={styles.clearBtn}>
+            <FiX size={14} /> Clear Filters
+          </button>
         )}
       </div>
 
@@ -156,26 +159,41 @@ const BmSmtpAssign = () => {
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16 }}>
-                {CATEGORIES.map((cat) => (
-                  <div key={cat.key}>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: '#374151', marginBottom: 8 }}>{cat.label}</div>
-                    <div style={styles.checkboxList}>
-                      {servers.length === 0 && <div style={{ fontSize: 13, color: '#9ca3af' }}>No servers</div>}
-                      {servers.map((s) => (
-                        <label key={s.id} style={styles.checkboxRow}>
-                          <input
-                            type="checkbox"
-                            checked={(e[cat.key] || []).includes(s.id)}
-                            onChange={() => toggleSmtp(u.id, cat.key, s.id)}
-                          />
-                          <span style={{ fontSize: 14, color: s.isActive === false ? '#9ca3af' : '#374151' }}>
-                            {serverLabel(s)}{s.isActive === false ? ' (inactive)' : ''}
-                          </span>
-                        </label>
-                      ))}
+                {CATEGORIES.map((cat) => {
+                  const searchKey = `${u.id}:${cat.key}`;
+                  const q = (serverSearch[searchKey] || '').trim().toLowerCase();
+                  const visibleServers = q ? servers.filter((s) => serverLabel(s).toLowerCase().includes(q)) : servers;
+                  return (
+                    <div key={cat.key}>
+                      <div style={{ fontSize: 14, fontWeight: 600, color: '#374151', marginBottom: 8 }}>{cat.label}</div>
+                      {servers.length > 5 && (
+                        <input
+                          value={serverSearch[searchKey] || ''}
+                          onChange={(ev) => setServerSearch((prev) => ({ ...prev, [searchKey]: ev.target.value }))}
+                          placeholder="Search SMTP..."
+                          style={styles.serverSearchInput}
+                        />
+                      )}
+                      <div style={styles.checkboxList}>
+                        {visibleServers.length === 0 && (
+                          <div style={{ fontSize: 13, color: '#9ca3af' }}>{servers.length === 0 ? 'No servers' : 'No servers match'}</div>
+                        )}
+                        {visibleServers.map((s) => (
+                          <label key={s.id} style={styles.checkboxRow}>
+                            <input
+                              type="checkbox"
+                              checked={(e[cat.key] || []).includes(s.id)}
+                              onChange={() => toggleSmtp(u.id, cat.key, s.id)}
+                            />
+                            <span style={{ fontSize: 14, color: s.isActive === false ? '#9ca3af' : '#374151' }}>
+                              {serverLabel(s)}{s.isActive === false ? ' (inactive)' : ''}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           );
@@ -195,6 +213,15 @@ const styles = {
   checkboxRow: { display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' },
   input: { padding: '10px 12px', border: '1px solid #e5e7eb', borderRadius: 10, fontSize: 15, outline: 'none', boxSizing: 'border-box', background: '#f9fafb' },
   secondaryBtn: { padding: '10px 16px', background: '#f3f4f6', color: '#374151', border: 'none', borderRadius: 10, cursor: 'pointer', fontSize: 15 },
+  clearBtn: {
+    display: 'flex', alignItems: 'center', gap: 6, padding: '10px 16px',
+    background: '#fff', color: '#ef4444', border: '1px solid #fecaca', borderRadius: 10,
+    cursor: 'pointer', fontSize: 15, fontWeight: 600,
+  },
+  serverSearchInput: {
+    width: '100%', padding: '6px 10px', marginBottom: 6, border: '1px solid #e5e7eb',
+    borderRadius: 8, fontSize: 13, outline: 'none', boxSizing: 'border-box', background: '#fff',
+  },
 };
 
 export default BmSmtpAssign;

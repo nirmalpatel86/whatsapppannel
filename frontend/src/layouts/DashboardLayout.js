@@ -6,7 +6,7 @@ import alert from '../utils/alert';
 import {
   FiHome, FiMessageSquare, FiUsers, FiSend, FiSmartphone,
   FiLogOut, FiMenu, FiFileText, FiCreditCard, FiList,
-  FiFolder, FiSearch, FiMail, FiSettings, FiKey, FiBarChart2,
+  FiFolder, FiSearch, FiMail, FiSettings, FiKey, FiBarChart2, FiActivity,
   FiServer, FiHash, FiNavigation, FiGrid, FiUserCheck, FiCornerUpLeft,
   FiChevronDown, FiCheck, FiUser, FiShare2, FiBell, FiX, FiZap, FiRefreshCw
 } from 'react-icons/fi';
@@ -90,6 +90,7 @@ const getNavItems = (service) => {
     { to: '/recharge', icon: FiCreditCard, label: 'Recharge', roles: ['super_admin', 'admin', 'reseller'] },
     { to: '/transactions', icon: FiList, label: 'Transactions' },
     { to: '/reports', icon: FiBarChart2, label: 'Reports' },
+    { to: '/connection-history', icon: FiActivity, label: 'Connection History' },
     { to: '/api-keys', icon: FiKey, label: 'API Keys' },
   ];
 };

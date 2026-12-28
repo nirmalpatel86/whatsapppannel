@@ -4,6 +4,7 @@ import alert from '../../utils/alert';
 import { FiPlus, FiX, FiSend, FiNavigation, FiEye, FiMousePointer, FiTrash2 } from 'react-icons/fi';
 import usePaginatedList from '../../hooks/usePaginatedList';
 import Pagination from '../../components/Pagination';
+import RichTextEditor from '../../components/RichTextEditor';
 
 const ACCENT = '#3B82F6';
 
@@ -192,8 +193,8 @@ const BmCampaigns = () => {
             <input value={form.subject} onChange={e => setForm({ ...form, subject: e.target.value })} style={styles.input} placeholder="Email subject line" />
           </div>
           <div style={styles.field}>
-            <label style={styles.label}>Body (HTML)</label>
-            <textarea value={form.body} onChange={e => setForm({ ...form, body: e.target.value })} style={{ ...styles.input, minHeight: 120, resize: 'vertical', fontFamily: 'monospace', fontSize: 15 }} placeholder="<h1>Hello</h1>" />
+            <label style={styles.label}>Body</label>
+            <RichTextEditor value={form.body} onChange={html => setForm({ ...form, body: html })} placeholder="Write your email..." minHeight={180} />
           </div>
           </div>
           <div style={styles.modalFooter}>

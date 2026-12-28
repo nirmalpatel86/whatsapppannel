@@ -356,11 +356,17 @@ const cron = require('node-cron');
 const { Campaign } = require('./models');
 const { Op } = require('sequelize');
 const { cleanupOldUploads } = require('./utils/cleanupUploads');
+const { cleanupOldConnectionLogs } = require('./utils/cleanupConnectionLogs');
 
 // Delete WhatsApp chat/campaign media older than UPLOAD_RETENTION_DAYS (default 30) —
 // runs once on boot, then daily at 3 AM, so the uploads folder doesn't grow forever.
 cleanupOldUploads();
 cron.schedule('0 3 * * *', cleanupOldUploads);
+
+// Same retention policy for WhatsApp connection history (connect/disconnect/QR events) —
+// the Connection History report only needs the last 30 days.
+cleanupOldConnectionLogs().catch(console.error);
+cron.schedule('0 3 * * *', () => cleanupOldConnectionLogs().catch(console.error));
 
 // A server restart/crash mid-campaign leaves rows stuck in 'running' with nothing left
 // to resume them (they're not 'scheduled', so the minute-cron below never picks them

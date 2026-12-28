@@ -20,6 +20,7 @@ import Transactions from './pages/Transactions';
 import ContactGroups from './pages/ContactGroups';
 import WhatsappApiKeys from './pages/WhatsappApiKeys';
 import WhatsappReports from './pages/WhatsappReports';
+import WhatsappConnectionHistory from './pages/WhatsappConnectionHistory';
 
 // SMS pages
 import SmsDashboard from './pages/sms/SmsDashboard';
@@ -120,6 +121,7 @@ function App() {
             } />
             <Route path="transactions" element={<Transactions />} />
             <Route path="reports" element={<WhatsappReports />} />
+            <Route path="connection-history" element={<WhatsappConnectionHistory />} />
             <Route path="api-keys" element={<WhatsappApiKeys />} />
 
             {/* SMS Routes */}

@@ -25,17 +25,15 @@ const deleteMediaFile = (mediaUrl) => {
 exports.listChats = async (req, res) => {
   try {
     const { whatsappAccountId, search } = req.query;
-    const where = {};
 
-    if (req.user.role === 'super_admin') {
-      where.tenantId = req.query.tenantId || req.user.tenantId;
-    } else if (req.user.role === 'admin' || req.user.role === 'reseller') {
-      where.tenantId = { [Op.in]: await getVisibleTenantIds(User, req.user) };
-    } else {
-      const userAccountIds = (await WhatsappAccount.findAll({ where: { createdBy: req.user.id }, attributes: ['id'], raw: true })).map(a => a.id);
-      where.whatsappAccountId = { [Op.in]: userAccountIds };
+    // Inbox shows chats only for WhatsApp accounts this exact user connected themself —
+    // every role, including admin/super_admin, not the whole visible tenant tree. Other
+    // reports/pages still use tenant-wide visibility; this is specific to the chat inbox.
+    const ownAccountIds = (await WhatsappAccount.findAll({ where: { createdBy: req.user.id }, attributes: ['id'], raw: true })).map(a => a.id);
+    const where = { whatsappAccountId: { [Op.in]: ownAccountIds } };
+    if (whatsappAccountId && ownAccountIds.map(String).includes(String(whatsappAccountId))) {
+      where.whatsappAccountId = whatsappAccountId;
     }
-    if (whatsappAccountId) where.whatsappAccountId = whatsappAccountId;
 
     const chats = await Chat.findAll({
       where,
