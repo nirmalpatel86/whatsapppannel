@@ -64,8 +64,8 @@ const Login = () => {
   };
 
   return (
-    <div style={styles.container}>
-      <div style={styles.leftPanel}>
+    <div style={styles.container} className="rp-auth-container">
+      <div style={styles.leftPanel} className="rp-auth-left">
         <div style={styles.brandContent}>
           <div style={styles.logoWrapper}>
             <span style={styles.logoText}>Leadofy</span>
@@ -80,7 +80,7 @@ const Login = () => {
           </div>
         </div>
       </div>
-      <div style={styles.rightPanel}>
+      <div style={styles.rightPanel} className="rp-auth-right">
         <div style={styles.card}>
           {!pending ? (
             <>

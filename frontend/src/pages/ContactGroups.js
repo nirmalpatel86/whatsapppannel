@@ -73,8 +73,8 @@ const ContactGroups = () => {
   if (loading && groups.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
-    <div style={{ padding: '24px 28px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
+      <div className="rp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Contact Groups</h2>
           <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} groups</p>
@@ -82,7 +82,7 @@ const ContactGroups = () => {
         <button onClick={() => { setShowCreate(true); setSelectedContacts([]); }} style={styles.primaryBtn}><FiPlus size={18} /> New Group</button>
       </div>
 
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+      <div className="rp-search" style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
         <input
           value={filters.search}
           onChange={e => setFilters({ ...filters, search: e.target.value })}
@@ -100,7 +100,7 @@ const ContactGroups = () => {
             <h3 style={{ margin: 0, fontSize: 17, fontWeight: 600, color: '#111827' }}>Create Group</h3>
             <button onClick={() => setShowCreate(false)} style={styles.iconBtn}><FiX size={16} /></button>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
+          <div className="rp-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
             <div><label style={styles.label}>Group Name *</label><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} style={styles.input} placeholder="e.g. VIP Customers" /></div>
             <div><label style={styles.label}>Description</label><input value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} style={styles.input} placeholder="Optional" /></div>
           </div>

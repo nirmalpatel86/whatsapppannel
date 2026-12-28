@@ -154,8 +154,8 @@ const WhatsappAccounts = () => {
   if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
-    <div style={{ padding: '24px 28px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
+      <div className="rp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>WhatsApp Accounts</h2>
           <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{accounts.length} accounts</p>
@@ -182,7 +182,7 @@ const WhatsappAccounts = () => {
             <span style={{ fontWeight: 600, fontSize: 17, color: '#111827' }}>New Account</span>
             <button onClick={() => setShowCreate(false)} style={styles.iconBtn}><FiX size={16} /></button>
           </div>
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -215,8 +215,8 @@ const WhatsappAccounts = () => {
       )}
 
       {setupTarget && (
-        <div style={styles.modalOverlay} onClick={() => !connecting && setSetupTarget(null)}>
-          <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => !connecting && setSetupTarget(null)}>
+          <div className="rp-modal" style={styles.modal} onClick={(e) => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Set Up Official WhatsApp — {setupTarget.name}</h3>
               <button onClick={() => !connecting && setSetupTarget(null)} style={styles.iconBtn}><FiX size={18} /></button>
@@ -275,7 +275,7 @@ const WhatsappAccounts = () => {
         </div>
       )}
 
-      <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))' }}>
+      <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fill, minmax(min(350px, 100%), 1fr))' }}>
         {accounts.filter(a => !search || a.name?.toLowerCase().includes(search.toLowerCase()) || a.phone?.includes(search)).map(account => {
           const sc = statusConfig[account.status] || statusConfig.disconnected;
           return (

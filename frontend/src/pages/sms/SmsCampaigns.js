@@ -212,8 +212,8 @@ const SmsCampaigns = () => {
   const selectedTemplate = templates.find(t => t.id === parseInt(form.templateId));
 
   return (
-    <div style={{ padding: '24px 28px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
+      <div className="rp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>SMS Campaigns</h2>
           <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} campaigns</p>
@@ -238,14 +238,14 @@ const SmsCampaigns = () => {
       </div>
 
       {showCreate && (
-        <div style={styles.modalOverlay} onClick={() => setShowCreate(false)}>
-        <div style={styles.modal} onClick={e => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => setShowCreate(false)}>
+        <div className="rp-modal" style={styles.modal} onClick={e => e.stopPropagation()}>
           <div style={styles.modalHeader}>
             <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Create Campaign</h3>
             <button onClick={() => setShowCreate(false)} style={{ ...styles.iconBtn, padding: 6, borderRadius: 8, background: '#f3f4f6' }}><FiX size={18} /></button>
           </div>
           <div style={styles.modalBody}>
-          <div style={styles.formGrid}>
+          <div className="rp-form-grid" style={styles.formGrid}>
             <div style={styles.field}>
               <label style={styles.label}>Campaign Name *</label>
               <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} style={styles.input} placeholder="Campaign name" />
@@ -310,7 +310,7 @@ const SmsCampaigns = () => {
 
               {uploadColumns.length > 0 && (
                 <div style={{ marginTop: 14 }}>
-                  <div style={styles.formGrid}>
+                  <div className="rp-form-grid" style={styles.formGrid}>
                     <div style={styles.field}>
                       <label style={styles.label}>Phone Number Column *</label>
                       <select value={phoneColumn} onChange={e => setPhoneColumn(e.target.value)} style={styles.input}>
@@ -381,7 +381,7 @@ const SmsCampaigns = () => {
         </div>
       )}
 
-      <div style={styles.tableWrapper}>
+      <div className="rp-table-wrap" style={styles.tableWrapper}>
         <table style={styles.table}>
           <thead>
             <tr>
@@ -460,11 +460,11 @@ const styles = {
   modalHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '20px 24px', borderBottom: '1px solid #f3f4f6', flexShrink: 0 },
   modalBody: { padding: '20px 24px', overflow: 'auto', flex: 1 },
   modalFooter: { display: 'flex', justifyContent: 'flex-end', gap: 12, padding: '16px 24px', borderTop: '1px solid #f3f4f6', background: '#f9fafb', flexShrink: 0 },
-  formGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginBottom: 16 },
+  formGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 16, marginBottom: 16 },
   field: { marginBottom: 0 },
   label: { display: 'block', marginBottom: 6, fontWeight: 500, color: '#374151', fontSize: 15 },
   input: { width: '100%', padding: '10px 12px', border: '1px solid #e5e7eb', borderRadius: 10, fontSize: 16, outline: 'none', boxSizing: 'border-box', background: '#f9fafb' },
-  tableWrapper: { background: 'white', borderRadius: 14, overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.04)', border: '1px solid #e5e7eb' },
+  tableWrapper: { background: 'white', borderRadius: 14, overflow: 'auto', boxShadow: '0 1px 3px rgba(0,0,0,0.04)', border: '1px solid #e5e7eb' },
   table: { width: '100%', borderCollapse: 'collapse' },
   th: { textAlign: 'left', padding: '12px 14px', borderBottom: '2px solid #f3f4f6', fontSize: 13, fontWeight: 600, color: '#9ca3af', background: '#f9fafb', textTransform: 'uppercase', letterSpacing: 0.5 },
   td: { padding: '12px 14px', fontSize: 15, color: '#374151' },

@@ -3,6 +3,7 @@ import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import alert from '../utils/alert';
+import useIsMobile from '../hooks/useIsMobile';
 import {
   FiHome, FiMessageSquare, FiUsers, FiSend, FiSmartphone,
   FiLogOut, FiMenu, FiFileText, FiCreditCard, FiList,
@@ -104,7 +105,9 @@ const SERVICE_DASHBOARD = {
 const DashboardLayout = () => {
   const { user, logout, activeService, isImpersonating, stopImpersonation, switchService, accessiblePortals } = useAuth();
   const navigate = useNavigate();
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const isMobile = useIsMobile(860);
+  const [sidebarOpen, setSidebarOpen] = useState(() => typeof window === 'undefined' || window.innerWidth > 860);
+  const prevIsMobile = useRef(isMobile);
   const [walletBalance, setWalletBalance] = useState(null);
   const [searchMenu, setSearchMenu] = useState('');
   const [switching, setSwitching] = useState(false);
@@ -119,6 +122,17 @@ const DashboardLayout = () => {
   const canReviewAccess = ['super_admin', 'admin'].includes(user?.role);
 
   const accentColor = SERVICE_COLORS[activeService] || '#e8b931';
+  // Sidebar is a static column on desktop, an off-canvas drawer on mobile.
+  // When the breakpoint is crossed (resize/rotate), reset it: closed on
+  // mobile, open on desktop. Toggling within the same mode is unaffected.
+  const expanded = isMobile ? true : sidebarOpen;
+
+  useEffect(() => {
+    if (prevIsMobile.current !== isMobile) {
+      setSidebarOpen(!isMobile);
+      prevIsMobile.current = isMobile;
+    }
+  }, [isMobile]);
 
   useEffect(() => {
     const handleOutsideClick = (e) => {
@@ -217,7 +231,7 @@ const DashboardLayout = () => {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: '#f1f5f9' }}>
       {isImpersonating && (
         <div style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
+          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap', textAlign: 'center',
           padding: '8px 16px', background: '#92400e', color: 'white', fontSize: 15, fontWeight: 600, flexShrink: 0,
         }}>
           <FiUserCheck size={15} />
@@ -234,27 +248,38 @@ const DashboardLayout = () => {
           </button>
         </div>
       )}
-      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+      <div style={{ display: 'flex', flex: 1, overflow: 'hidden', position: 'relative' }}>
+      {isMobile && sidebarOpen && (
+        <div
+          onClick={() => setSidebarOpen(false)}
+          style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 40 }}
+        />
+      )}
       <aside style={{
-        width: sidebarOpen ? 240 : 64,
+        width: expanded ? 240 : 64,
         background: '#111827',
         color: 'white',
-        transition: 'width 0.25s ease',
+        transition: isMobile ? 'transform 0.25s ease' : 'width 0.25s ease',
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
         flexShrink: 0,
+        ...(isMobile ? {
+          position: 'absolute', top: 0, bottom: 0, left: 0, zIndex: 50,
+          transform: sidebarOpen ? 'translateX(0)' : 'translateX(-100%)',
+          boxShadow: sidebarOpen ? '4px 0 24px rgba(0,0,0,0.3)' : 'none',
+        } : {}),
       }}>
         {/* Logo + Service indicator */}
         <div style={{
-          padding: sidebarOpen ? '20px 16px 12px' : '20px 12px 12px',
+          padding: expanded ? '20px 16px 12px' : '20px 12px 12px',
           display: 'flex',
           flexDirection: 'column',
           borderBottom: '1px solid #1f2937',
-          minHeight: sidebarOpen ? 80 : 68,
+          minHeight: expanded ? 80 : 68,
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: sidebarOpen ? 'space-between' : 'center' }}>
-            {sidebarOpen && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            {expanded && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 0 }}>
                 <span style={{ fontSize: 24, fontWeight: 800, color: '#ffffff', letterSpacing: -0.5 }}>
                   Leadofy
@@ -262,17 +287,11 @@ const DashboardLayout = () => {
                 <div style={{ width: 60, height: 3, background: accentColor, borderRadius: 2, position: 'relative', top: 12, left: -60 }} />
               </div>
             )}
-            {!sidebarOpen && (
+            {!expanded && (
               <span style={{ fontSize: 22, fontWeight: 800, color: accentColor }}>L</span>
             )}
-            <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', padding: 4 }}
-            >
-              <FiMenu size={18} />
-            </button>
           </div>
-          {sidebarOpen && (
+          {expanded && (
             <div style={{
               marginTop: 8, padding: '4px 10px', borderRadius: 6,
               background: `${accentColor}20`, color: accentColor,
@@ -285,7 +304,7 @@ const DashboardLayout = () => {
         </div>
 
         {/* Search */}
-        {sidebarOpen && (
+        {expanded && (
           <div style={{ padding: '12px 12px 8px' }}>
             <div style={{
               display: 'flex', alignItems: 'center', gap: 8,
@@ -312,11 +331,12 @@ const DashboardLayout = () => {
             <NavLink
               key={item.to}
               to={item.to}
+              onClick={() => { if (isMobile) setSidebarOpen(false); }}
               style={({ isActive }) => ({
                 display: 'flex',
                 alignItems: 'center',
-                padding: sidebarOpen ? '10px 16px' : '10px 0',
-                justifyContent: sidebarOpen ? 'flex-start' : 'center',
+                padding: expanded ? '10px 16px' : '10px 0',
+                justifyContent: expanded ? 'flex-start' : 'center',
                 color: isActive ? accentColor : '#ffffff',
                 textDecoration: 'none',
                 background: isActive ? '#1f2937' : 'transparent',
@@ -328,13 +348,13 @@ const DashboardLayout = () => {
               })}
             >
               <item.icon size={18} />
-              {sidebarOpen && <span>{item.label}</span>}
+              {expanded && <span>{item.label}</span>}
             </NavLink>
           ))}
         </nav>
 
         {/* Bottom section */}
-        {sidebarOpen && ['super_admin', 'admin', 'reseller'].includes(user?.role) && (
+        {expanded && ['super_admin', 'admin', 'reseller'].includes(user?.role) && (
           <div style={{ borderTop: '1px solid #1f2937', padding: '12px 12px' }}>
             <button
               onClick={() => {
@@ -358,24 +378,24 @@ const DashboardLayout = () => {
         <header style={{
           height: 58, background: '#ffffff', borderBottom: '1px solid #e5e7eb',
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '0 18px', flexShrink: 0, position: 'sticky', top: 0, zIndex: 30,
+          padding: isMobile ? '0 10px' : '0 18px', flexShrink: 0, position: 'sticky', top: 0, zIndex: 30,
         }}>
           {/* Left: sidebar toggle + panel switcher */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 14, minWidth: 0 }}>
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              style={{ background: 'none', border: 'none', color: '#4b5563', cursor: 'pointer', padding: 6, display: 'flex', borderRadius: 6 }}
+              style={{ background: 'none', border: 'none', color: '#4b5563', cursor: 'pointer', padding: 6, display: 'flex', borderRadius: 6, flexShrink: 0 }}
               title="Toggle sidebar"
             >
               <FiMenu size={18} />
             </button>
-            <div style={{ width: 1, height: 22, background: '#e5e7eb' }} />
-            <div ref={switcherRef} style={{ position: 'relative' }}>
+            {!isMobile && <div style={{ width: 1, height: 22, background: '#e5e7eb' }} />}
+            <div ref={switcherRef} style={{ position: 'relative', minWidth: 0 }}>
               <button
                 onClick={() => setSwitcherOpen(o => !o)}
                 disabled={switching}
                 style={{
-                  display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px',
+                  display: 'flex', alignItems: 'center', gap: 8, padding: isMobile ? '6px 8px' : '6px 12px',
                   background: `${accentColor}14`, border: `1px solid ${accentColor}40`,
                   borderRadius: 8, cursor: switching ? 'default' : 'pointer',
                 }}
@@ -385,9 +405,11 @@ const DashboardLayout = () => {
                   const Icon = current?.icon || FiGrid;
                   return <Icon size={15} color={accentColor} />;
                 })()}
-                <span style={{ fontSize: 15, fontWeight: 600, color: '#111827' }}>
-                  {SERVICE_LABELS[activeService]}
-                </span>
+                {!isMobile && (
+                  <span style={{ fontSize: 15, fontWeight: 600, color: '#111827' }}>
+                    {SERVICE_LABELS[activeService]}
+                  </span>
+                )}
                 <FiChevronDown size={14} color="#6b7280" />
               </button>
               {switcherOpen && (
@@ -432,10 +454,10 @@ const DashboardLayout = () => {
           </div>
 
           {/* Right: wallet + user profile */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 16, flexShrink: 0 }}>
             {walletBalance !== null && (
               <div style={{
-                display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px',
+                display: 'flex', alignItems: 'center', gap: 6, padding: isMobile ? '6px 8px' : '6px 12px',
                 background: walletBalance > 0 ? '#f3f4f6' : '#fef2f2',
                 border: walletBalance > 0 ? '1px solid #e5e7eb' : '1px solid #fecaca',
                 borderRadius: 8,

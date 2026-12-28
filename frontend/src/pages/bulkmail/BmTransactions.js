@@ -50,8 +50,8 @@ const BmTransactions = () => {
   const formatDate = (d) => new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
   return (
-    <div style={{ padding: '24px 28px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
+      <div className="rp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Transaction History</h2>
           <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} transactions | Balance: ₹{wallet?.balance?.toFixed(2) || '0.00'}</p>
@@ -84,7 +84,7 @@ const BmTransactions = () => {
         <SummaryCard label="Total Spent" value={`₹${wallet?.totalSpent?.toFixed(2) || '0.00'}`} color="#ef4444" />
       </div>
 
-      <div style={styles.tableWrapper}>
+      <div className="rp-table-wrap" style={styles.tableWrapper}>
         <table style={styles.table}>
           <thead><tr><th style={styles.th}>Type</th><th style={styles.th}>Amount</th><th style={styles.th}>Balance After</th><th style={styles.th}>Description</th><th style={styles.th}>Emails</th><th style={styles.th}>By</th><th style={styles.th}>Date</th></tr></thead>
           <tbody>

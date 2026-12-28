@@ -55,7 +55,7 @@ const Profile = () => {
   };
 
   return (
-    <div style={{ padding: 30, maxWidth: 640 }}>
+    <div className="rp-page" style={{ padding: 30, maxWidth: 640 }}>
       <div style={{ marginBottom: 26 }}>
         <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>My Profile</h2>
         <p style={{ margin: 0, color: '#6b7280', fontSize: 15 }}>View and edit your account details</p>

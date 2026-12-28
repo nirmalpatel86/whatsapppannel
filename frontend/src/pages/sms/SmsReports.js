@@ -48,16 +48,16 @@ const SmsReports = () => {
   const filteredMessages = messages.filter(m => !search || m.phone?.includes(search) || m.status?.includes(search));
 
   return (
-    <div style={{ padding: '24px 28px' }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
       <div style={{ marginBottom: 24 }}>
         <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>SMS Reports</h2>
         <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>Campaign delivery reports</p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '340px 1fr', gap: 20 }}>
+      <div className="rp-form-grid" style={{ display: 'grid', gridTemplateColumns: '340px 1fr', gap: 20 }}>
         <div style={styles.card}>
           <h3 style={{ margin: '0 0 12px', fontSize: 17, fontWeight: 600, color: '#111827' }}>Campaigns</h3>
-          <div style={{ ...styles.searchBox, width: '100%', boxSizing: 'border-box', marginBottom: 12 }}>
+          <div className="rp-search" style={{ ...styles.searchBox, width: '100%', boxSizing: 'border-box', marginBottom: 12 }}>
             <FiSearch size={15} color="#9ca3af" />
             <input value={campaignSearch} onChange={e => setCampaignSearch(e.target.value)} placeholder="Search campaigns..." style={{ ...styles.searchInput, width: '100%' }} />
           </div>
@@ -87,16 +87,16 @@ const SmsReports = () => {
             </div>
           ) : (
             <>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <div className="rp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
                 <div>
                   <h3 style={{ margin: '0 0 4px', fontSize: 18, fontWeight: 600, color: '#111827' }}>{selectedCampaign.name}</h3>
-                  <div style={{ display: 'flex', gap: 16, fontSize: 15 }}>
+                  <div style={{ display: 'flex', gap: 16, fontSize: 15, flexWrap: 'wrap' }}>
                     <span>Total: <b>{selectedCampaign.totalRecipients}</b></span>
                     <span style={{ color: '#059669' }}>Delivered: <b>{selectedCampaign.deliveredCount}</b></span>
                     <span style={{ color: '#ef4444' }}>Failed: <b>{selectedCampaign.failedCount}</b></span>
                   </div>
                 </div>
-                <div style={styles.searchBox}>
+                <div className="rp-search" style={styles.searchBox}>
                   <FiSearch size={15} color="#9ca3af" />
                   <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search..." style={styles.searchInput} />
                 </div>
@@ -110,7 +110,7 @@ const SmsReports = () => {
                 </div>
               )}
 
-              <div style={{ maxHeight: 400, overflow: 'auto' }}>
+              <div className="rp-table-wrap" style={{ maxHeight: 400, overflow: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
                     <tr>

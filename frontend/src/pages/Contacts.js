@@ -205,7 +205,7 @@ const Contacts = () => {
   };
 
   const renderFormFields = (form, setForm, isEdit) => (
-    <div style={styles.modalGrid}>
+    <div className="rp-form-grid" style={styles.modalGrid}>
       <div style={styles.field}>
         <label style={styles.label}>First Name</label>
         <input value={form.firstName} onChange={e => setForm(f => ({ ...f, firstName: e.target.value }))} style={styles.input} placeholder="First name" />
@@ -272,14 +272,14 @@ const Contacts = () => {
   const allSelected = contacts.length > 0 && selected.size === contacts.length;
 
   return (
-    <div style={{ padding: '24px 28px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
+      <div className="rp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Contacts</h2>
           <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} contacts total</p>
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <div style={styles.searchBox}>
+        <div className="rp-actions" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <div className="rp-search" style={styles.searchBox}>
             <FiSearch size={15} color="#9ca3af" />
             <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search contacts..." style={styles.searchInput} />
             {search && <button onClick={() => { setSearch(''); setPage(1); }} style={styles.clearIcon}><FiX size={14} /></button>}
@@ -300,8 +300,8 @@ const Contacts = () => {
 
       {/* Add Contact Modal */}
       {showAdd && (
-        <div style={styles.modalOverlay} onClick={() => setShowAdd(false)}>
-          <div style={styles.modal} onClick={e => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => setShowAdd(false)}>
+          <div className="rp-modal" style={styles.modal} onClick={e => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Add New Contact</h3>
               <button onClick={() => setShowAdd(false)} style={styles.closeBtn}><FiX size={18} /></button>
@@ -319,8 +319,8 @@ const Contacts = () => {
 
       {/* Edit Contact Modal */}
       {showEdit && (
-        <div style={styles.modalOverlay} onClick={() => setShowEdit(null)}>
-          <div style={styles.modal} onClick={e => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => setShowEdit(null)}>
+          <div className="rp-modal" style={styles.modal} onClick={e => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Edit Contact</h3>
@@ -341,8 +341,8 @@ const Contacts = () => {
 
       {/* Bulk Upload Modal */}
       {showBulk && (
-        <div style={styles.modalOverlay} onClick={() => setShowBulk(false)}>
-          <div style={{ ...styles.modal, maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => setShowBulk(false)}>
+          <div className="rp-modal" style={{ ...styles.modal, maxWidth: 520 }} onClick={e => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Bulk Upload Contacts</h3>
               <button onClick={() => setShowBulk(false)} style={styles.closeBtn}><FiX size={18} /></button>
@@ -394,7 +394,7 @@ const Contacts = () => {
         </div>
       )}
 
-      <div style={styles.tableWrapper}>
+      <div className="rp-table-wrap" style={styles.tableWrapper}>
         <table style={styles.table}>
           <thead>
             <tr>
@@ -528,7 +528,7 @@ const styles = {
     padding: '16px 24px', borderTop: '1px solid #f3f4f6', background: '#f9fafb', flexShrink: 0,
   },
   tableWrapper: {
-    background: 'white', borderRadius: 14, overflow: 'hidden',
+    background: 'white', borderRadius: 14, overflow: 'auto',
     boxShadow: '0 1px 3px rgba(0,0,0,0.04)', border: '1px solid #e5e7eb',
   },
   table: { width: '100%', borderCollapse: 'collapse' },

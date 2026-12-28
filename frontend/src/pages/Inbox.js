@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import api from '../services/api';
 import { getSocket } from '../services/socket';
 import alert from '../utils/alert';
-import { FiSend, FiSearch, FiPaperclip, FiMessageSquare, FiPhone, FiArrowDown, FiPlus, FiX, FiCheck, FiFileText, FiFile, FiTrash2, FiMoreVertical, FiSmile, FiEdit2 } from 'react-icons/fi';
+import useIsMobile from '../hooks/useIsMobile';
+import { FiSend, FiSearch, FiPaperclip, FiMessageSquare, FiPhone, FiArrowDown, FiPlus, FiX, FiCheck, FiFileText, FiFile, FiTrash2, FiMoreVertical, FiSmile, FiEdit2, FiArrowLeft } from 'react-icons/fi';
 
 const API_BASE = process.env.REACT_APP_API_URL || 'http://localhost:4001';
 
@@ -48,6 +49,7 @@ const formatMessageBody = (text) => {
 };
 
 const Inbox = () => {
+  const isMobile = useIsMobile(768);
   const [chats, setChats] = useState([]);
   const [selectedChat, setSelectedChat] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -396,7 +398,13 @@ const Inbox = () => {
   return (
     <div style={{ display: 'flex', height: '100%', background: '#f1f5f9' }}>
       {/* Chat list */}
-      <div style={styles.chatList}>
+      <div style={{
+        ...styles.chatList,
+        ...(isMobile ? {
+          width: '100%',
+          display: (selectedChat || showCompose) ? 'none' : 'flex',
+        } : {}),
+      }}>
         <div style={styles.chatListHeader}>
           <h3 style={{ margin: 0, fontSize: 19, fontWeight: 700, color: '#111827', flex: 1 }}>
             Chats {totalUnread > 0 && <span style={styles.totalBadge}>{totalUnread}</span>}
@@ -462,7 +470,10 @@ const Inbox = () => {
       </div>
 
       {/* Message area */}
-      <div style={styles.messageArea}>
+      <div style={{
+        ...styles.messageArea,
+        ...(isMobile && !(selectedChat || showCompose) ? { display: 'none' } : {}),
+      }}>
         {showCompose ? (
           <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
             <div style={styles.chatHeader}>
@@ -552,6 +563,11 @@ const Inbox = () => {
         ) : selectedChat ? (
           <>
             <div style={styles.chatHeader}>
+              {isMobile && (
+                <button onClick={() => setSelectedChat(null)} style={{ ...styles.iconBtn, color: 'white' }}>
+                  <FiArrowLeft size={20} />
+                </button>
+              )}
               <div style={{ ...styles.avatar, width: 40, height: 40, background: 'rgba(255,255,255,0.2)', color: 'white' }}>
                 {(selectedChat.Contact?.name || selectedChat.Contact?.phone || '?')[0].toUpperCase()}
               </div>
@@ -579,7 +595,7 @@ const Inbox = () => {
               </div>
             </div>
 
-            <div ref={messagesContainerRef} onScroll={handleScroll} style={styles.messages}>
+            <div ref={messagesContainerRef} onScroll={handleScroll} style={{ ...styles.messages, ...(isMobile ? { padding: '12px 14px' } : {}) }}>
               {groupMessagesByDate(messages).map((item, i) => {
                 if (item.type === 'date') {
                   return (
@@ -597,7 +613,7 @@ const Inbox = () => {
                     onMouseLeave={() => setHoveredMsg(prev => (prev === msg.id ? null : prev))}
                     style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 6, justifyContent: isOutbound ? 'flex-end' : 'flex-start', flexDirection: isOutbound ? 'row-reverse' : 'row' }}
                   >
-                    <div style={{ ...styles.messageBubble, background: isOutbound ? WA_OUTBOUND : 'white', borderBottomRightRadius: isOutbound ? 2 : 7, borderBottomLeftRadius: isOutbound ? 7 : 2 }}>
+                    <div style={{ ...styles.messageBubble, maxWidth: isMobile ? '82%' : '60%', background: isOutbound ? WA_OUTBOUND : 'white', borderBottomRightRadius: isOutbound ? 2 : 7, borderBottomLeftRadius: isOutbound ? 7 : 2 }}>
                       {msg.isDeleted ? (
                         <div style={{ fontSize: 14, color: '#9ca3af', fontStyle: 'italic' }}>This message was deleted</div>
                       ) : editingMsg?.id === msg.id ? (

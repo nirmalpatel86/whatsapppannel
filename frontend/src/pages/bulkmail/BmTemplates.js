@@ -34,8 +34,8 @@ const BmTemplates = () => {
   if (loading && templates.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
-    <div style={{ padding: '24px 28px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
+      <div className="rp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Email Templates</h2>
           <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} templates</p>
@@ -54,8 +54,8 @@ const BmTemplates = () => {
       </div>
 
       {preview && (
-        <div style={styles.modalOverlay} onClick={() => setPreview(null)}>
-          <div style={{ ...styles.modal, maxWidth: 700 }} onClick={e => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => setPreview(null)}>
+          <div className="rp-modal" style={{ ...styles.modal, maxWidth: 700 }} onClick={e => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Preview: {preview.name}</h3>
               <button onClick={() => setPreview(null)} style={{ ...styles.iconBtn, padding: 6, borderRadius: 8, background: '#f3f4f6' }}><FiX size={18} /></button>
@@ -68,7 +68,7 @@ const BmTemplates = () => {
         </div>
       )}
 
-      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))' }}>
+      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(min(350px, 100%), 1fr))' }}>
         {templates.map(t => (
           <div key={t.id} style={styles.card}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>

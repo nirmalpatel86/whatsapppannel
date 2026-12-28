@@ -56,7 +56,7 @@ const BmPlans = () => {
   if (loading) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   const renderForm = (f, setF) => (
-    <div style={styles.formGrid}>
+    <div className="rp-form-grid" style={styles.formGrid}>
       <div style={styles.field}><label style={styles.label}>Plan Name *</label><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} style={styles.input} placeholder="e.g. Starter" /></div>
       <div style={styles.field}><label style={styles.label}>Email Count *</label><input type="number" value={f.emailCount} onChange={e => setF({ ...f, emailCount: e.target.value })} style={styles.input} placeholder="10000" /></div>
       <div style={styles.field}><label style={styles.label}>Validity (Days) *</label><input type="number" value={f.validityDays} onChange={e => setF({ ...f, validityDays: e.target.value })} style={styles.input} /></div>
@@ -66,8 +66,8 @@ const BmPlans = () => {
   );
 
   return (
-    <div style={{ padding: '24px 28px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
+      <div className="rp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Email Plans</h2>
           <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{plans.length} plans</p>
@@ -76,8 +76,8 @@ const BmPlans = () => {
       </div>
 
       {showCreate && (
-        <div style={styles.modalOverlay} onClick={() => setShowCreate(false)}>
-          <div style={styles.modal} onClick={e => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => setShowCreate(false)}>
+          <div className="rp-modal" style={styles.modal} onClick={e => e.stopPropagation()}>
             <div style={styles.modalHeader}><h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Create Plan</h3><button onClick={() => setShowCreate(false)} style={{ ...styles.iconBtn, padding: 6, borderRadius: 8, background: '#f3f4f6' }}><FiX size={18} /></button></div>
             <div style={{ padding: '20px 24px' }}>{renderForm(form, setForm)}</div>
             <div style={styles.modalFooter}><button onClick={() => setShowCreate(false)} style={styles.secondaryBtn}>Cancel</button><button onClick={createPlan} style={styles.primaryBtn}>Create Plan</button></div>
@@ -86,8 +86,8 @@ const BmPlans = () => {
       )}
 
       {editPlan && (
-        <div style={styles.modalOverlay} onClick={() => setEditPlan(null)}>
-          <div style={styles.modal} onClick={e => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => setEditPlan(null)}>
+          <div className="rp-modal" style={styles.modal} onClick={e => e.stopPropagation()}>
             <div style={styles.modalHeader}><h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Edit Plan</h3><button onClick={() => setEditPlan(null)} style={{ ...styles.iconBtn, padding: 6, borderRadius: 8, background: '#f3f4f6' }}><FiX size={18} /></button></div>
             <div style={{ padding: '20px 24px' }}>{renderForm(editForm, setEditForm)}</div>
             <div style={styles.modalFooter}><button onClick={() => setEditPlan(null)} style={styles.secondaryBtn}>Cancel</button><button onClick={saveEdit} style={styles.primaryBtn}>Save Changes</button></div>
@@ -95,7 +95,7 @@ const BmPlans = () => {
         </div>
       )}
 
-      <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
+      <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fill, minmax(min(280px, 100%), 1fr))' }}>
         {plans.map(p => (
           <div key={p.id} style={{ ...styles.card, borderTop: `3px solid ${p.isActive !== false ? ACCENT : '#d1d5db'}` }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>

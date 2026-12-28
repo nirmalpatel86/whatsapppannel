@@ -181,8 +181,8 @@ const Campaigns = () => {
   if (loading && campaigns.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
-    <div style={{ padding: '24px 28px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
+      <div className="rp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Campaigns</h2>
           <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} campaigns</p>
@@ -215,7 +215,7 @@ const Campaigns = () => {
             <button onClick={() => setShowCreate(false)} style={styles.iconBtn}><FiX size={18} /></button>
           </div>
 
-          <div style={styles.formGrid}>
+          <div className="rp-form-grid" style={styles.formGrid}>
             <div style={styles.field}>
               <label style={styles.label}>Campaign Name *</label>
               <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} style={styles.input} placeholder="e.g. Diwali Sale" />
@@ -473,7 +473,7 @@ const styles = {
     boxShadow: '0 1px 3px rgba(0,0,0,0.04)', border: '1px solid #e5e7eb',
   },
   formGrid: {
-    display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 16, marginBottom: 16,
+    display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(250px, 100%), 1fr))', gap: 16, marginBottom: 16,
   },
   field: { marginBottom: 14 },
   label: { display: 'flex', alignItems: 'center', marginBottom: 6, fontWeight: 500, color: '#374151', fontSize: 15 },

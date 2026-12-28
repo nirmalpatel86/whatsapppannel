@@ -66,7 +66,7 @@ const Transactions = () => {
   });
 
   return (
-    <div style={{ padding: '24px 28px' }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Transaction History</h2>
@@ -105,7 +105,7 @@ const Transactions = () => {
         <SummaryCard label="Total Spent" value={`₹${wallet?.totalSpent?.toFixed(2) || '0.00'}`} color="#ef4444" />
       </div>
 
-      <div style={styles.tableWrapper}>
+      <div className="rp-table-wrap" style={styles.tableWrapper}>
         <table style={styles.table}>
           <thead>
             <tr>

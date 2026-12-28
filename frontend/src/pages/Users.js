@@ -132,8 +132,8 @@ const Users = () => {
   if (loading && users.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
-    <div style={{ padding: '24px 28px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
+      <div className="rp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Users</h2>
           <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} users</p>
@@ -171,15 +171,15 @@ const Users = () => {
       </div>
 
       {showCreate && (
-        <div style={styles.modalOverlay} onClick={() => setShowCreate(false)}>
-          <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => setShowCreate(false)}>
+          <div className="rp-modal" style={styles.modal} onClick={(e) => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Add User</h3>
               <button onClick={() => setShowCreate(false)} style={{ ...styles.iconBtn, padding: 6, borderRadius: 8, background: '#f3f4f6' }}><FiX size={18} /></button>
             </div>
 
             <div style={styles.modalBody}>
-              <div style={styles.modalGrid}>
+              <div className="rp-form-grid" style={styles.modalGrid}>
                 <div style={styles.field}>
                   <label style={styles.label}>Name *</label>
                   <input autoComplete="off" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} style={styles.input} placeholder="Full name" />
@@ -219,8 +219,8 @@ const Users = () => {
       )}
 
       {editUser && (
-        <div style={styles.modalOverlay} onClick={() => setEditUser(null)}>
-          <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => setEditUser(null)}>
+          <div className="rp-modal" style={styles.modal} onClick={(e) => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Edit User</h3>
@@ -230,7 +230,7 @@ const Users = () => {
             </div>
 
             <div style={styles.modalBody}>
-              <div style={styles.modalGrid}>
+              <div className="rp-form-grid" style={styles.modalGrid}>
                 <div style={styles.field}>
                   <label style={styles.label}>Name *</label>
                   <input autoComplete="off" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} style={styles.input} />
@@ -289,8 +289,8 @@ const Users = () => {
       )}
 
       {purgeTarget && (
-        <div style={styles.modalOverlay} onClick={() => !purging && setPurgeTarget(null)}>
-          <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => !purging && setPurgeTarget(null)}>
+          <div className="rp-modal" style={styles.modal} onClick={(e) => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <FiAlertTriangle size={20} color="#ef4444" />
@@ -332,7 +332,7 @@ const Users = () => {
         </div>
       )}
 
-      <div style={styles.tableWrapper}>
+      <div className="rp-table-wrap" style={styles.tableWrapper}>
         <table style={styles.table}>
           <thead>
             <tr>
@@ -438,7 +438,7 @@ const styles = {
     borderRadius: 10, fontSize: 16, outline: 'none', boxSizing: 'border-box', background: '#f9fafb',
   },
   tableWrapper: {
-    background: 'white', borderRadius: 14, overflow: 'hidden',
+    background: 'white', borderRadius: 14, overflow: 'auto',
     boxShadow: '0 1px 3px rgba(0,0,0,0.04)', border: '1px solid #e5e7eb',
   },
   table: { width: '100%', borderCollapse: 'collapse' },

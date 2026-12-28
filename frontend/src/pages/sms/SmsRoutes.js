@@ -72,14 +72,14 @@ const SmsRoutes = () => {
   if (loading && routes.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   const formPanel = (isEdit) => (
-    <div style={styles.modalOverlay} onClick={() => { (isEdit ? setEditItem(null) : setShowCreate(false)); resetForm(); }}>
-    <div style={styles.modal} onClick={e => e.stopPropagation()}>
+    <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => { (isEdit ? setEditItem(null) : setShowCreate(false)); resetForm(); }}>
+    <div className="rp-modal" style={styles.modal} onClick={e => e.stopPropagation()}>
       <div style={styles.modalHeader}>
         <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>{isEdit ? 'Edit Route' : 'Add Route'}</h3>
         <button onClick={() => { isEdit ? setEditItem(null) : setShowCreate(false); resetForm(); }} style={{ ...styles.iconBtn, padding: 6, borderRadius: 8, background: '#f3f4f6' }}><FiX size={18} /></button>
       </div>
       <div style={styles.modalBody}>
-      <div style={styles.formGrid}>
+      <div className="rp-form-grid" style={styles.formGrid}>
         <div style={styles.field}>
           <label style={styles.label}>Route Name *</label>
           <input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} style={styles.input} placeholder="e.g. Airtel Trans" />
@@ -106,7 +106,7 @@ const SmsRoutes = () => {
         <label style={styles.label}>API URL</label>
         <input value={form.apiUrl} onChange={e => setForm({ ...form, apiUrl: e.target.value })} style={styles.input} placeholder="https://api.gateway.com/send" />
       </div>
-      <div style={styles.formGrid}>
+      <div className="rp-form-grid" style={styles.formGrid}>
         <div style={styles.field}>
           <label style={styles.label}>API Username</label>
           <input value={form.apiUsername} onChange={e => setForm({ ...form, apiUsername: e.target.value })} style={styles.input} />
@@ -145,8 +145,8 @@ const SmsRoutes = () => {
   );
 
   return (
-    <div style={{ padding: '24px 28px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
+      <div className="rp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>SMS Routes</h2>
           <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} routes configured</p>
@@ -171,7 +171,7 @@ const SmsRoutes = () => {
       {showCreate && !editItem && formPanel(false)}
       {editItem && formPanel(true)}
 
-      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))' }}>
+      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(min(350px, 100%), 1fr))' }}>
         {routes.map(r => (
           <div key={r.id} style={styles.card}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>

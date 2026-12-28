@@ -99,13 +99,13 @@ const SmsSendSms = () => {
   };
 
   return (
-    <div style={{ padding: '24px 28px' }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
       <div style={{ marginBottom: 24 }}>
         <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Send SMS</h2>
         <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>Send quick SMS to one or multiple numbers</p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+      <div className="rp-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
         <div style={styles.card}>
           <h3 style={{ margin: '0 0 16px', fontSize: 17, fontWeight: 600, color: '#111827' }}>Configuration</h3>
 
@@ -117,7 +117,7 @@ const SmsSendSms = () => {
             </select>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div className="rp-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div style={styles.field}>
               <label style={styles.label}><FiHash size={12} style={{ marginRight: 4 }} />Sender ID *</label>
               <select value={form.senderIdId} onChange={e => setForm(f => ({ ...f, senderIdId: e.target.value }))} style={styles.input}>
@@ -134,7 +134,7 @@ const SmsSendSms = () => {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div className="rp-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div style={styles.field}>
               <label style={styles.label}>DLT Content ID</label>
               <input value={form.dltContentId} onChange={e => setForm(f => ({ ...f, dltContentId: e.target.value }))} style={styles.input} placeholder="DLT template ID" />

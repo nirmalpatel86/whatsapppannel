@@ -90,8 +90,8 @@ const Templates = () => {
   if (loading && templates.length === 0) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
-    <div style={{ padding: '24px 28px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
+      <div className="rp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>Message Templates</h2>
           <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{total} templates &middot; Prepare templates for Meta Cloud API approval</p>
@@ -135,7 +135,7 @@ const Templates = () => {
             <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: '#111827' }}>Create Template</h3>
             <button onClick={() => setShowCreate(false)} style={styles.iconBtn}><FiX size={16} /></button>
           </div>
-          <div style={styles.formGrid}>
+          <div className="rp-form-grid" style={styles.formGrid}>
             <div style={styles.field}>
               <label style={styles.label}>Template Name *</label>
               <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} style={styles.input} placeholder="e.g. order_confirmation" />
@@ -187,7 +187,7 @@ const Templates = () => {
         </div>
       )}
 
-      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))' }}>
+      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(min(350px, 100%), 1fr))' }}>
         {templates.map(tpl => (
           <div key={tpl.id} style={styles.card}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>

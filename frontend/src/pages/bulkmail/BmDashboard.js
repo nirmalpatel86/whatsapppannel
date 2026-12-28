@@ -63,7 +63,7 @@ const BmDashboard = () => {
   if (!stats) return <div style={{ padding: 28, color: '#6b7280' }}>Loading...</div>;
 
   return (
-    <div style={{ padding: 28 }}>
+    <div className="rp-page" style={{ padding: 28 }}>
       <div style={{ marginBottom: 28 }}>
         <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>
           Welcome back, {user?.name}
@@ -102,7 +102,7 @@ const BmDashboard = () => {
         boxShadow: '0 1px 3px rgba(0,0,0,0.04)', border: '1px solid #e5e7eb',
       }}>
         <h3 style={{ margin: '0 0 16px', color: '#111827', fontSize: 18, fontWeight: 600 }}>Quick Actions</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))', gap: 12 }}>
           <QuickAction title="Quick Send" desc="Send a one-off email to up to 5 addresses" to="/bulkmail/send/quick" />
           <QuickAction title="Group Send" desc="Send to one or more contact groups" to="/bulkmail/send/group" />
           <QuickAction title="Create Campaign" desc="Launch a new email campaign" to="/bulkmail/campaigns" />

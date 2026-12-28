@@ -143,15 +143,15 @@ const SmsContacts = () => {
   const openEdit = (c) => { setEditItem(c); setForm({ name: c.name || '', phone: c.phone || '', email: c.email || '', isDnd: c.isDnd || false }); };
 
   return (
-    <div style={{ padding: '24px 28px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div className="rp-page" style={{ padding: '24px 28px' }}>
+      <div className="rp-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h2 style={{ margin: '0 0 4px', color: '#111827', fontSize: 24, fontWeight: 700 }}>{tab === 'contacts' ? 'SMS Contacts' : 'Blocklist (DND)'}</h2>
           <p style={{ margin: 0, fontSize: 15, color: '#6b7280' }}>{tab === 'contacts' ? `${total} contacts` : `${blocklist.length} blocked numbers`}</p>
         </div>
         {tab === 'contacts' ? (
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            <div style={styles.searchBox}>
+          <div className="rp-actions" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <div className="rp-search" style={styles.searchBox}>
               <FiSearch size={15} color="#9ca3af" />
               <input value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} placeholder="Search..." style={styles.searchInput} />
               {search && <button onClick={() => { setSearch(''); setPage(1); }} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af' }}><FiX size={14} /></button>}
@@ -160,7 +160,7 @@ const SmsContacts = () => {
             <button onClick={() => { setForm({ name: '', phone: '', email: '', isDnd: false }); setShowAdd(true); }} style={styles.primaryBtn}><FiPlus size={18} /> Add Contact</button>
           </div>
         ) : (
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <div className="rp-actions" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             <button onClick={() => { setBlockBulkFile(null); setBlockBulkResult(null); setShowBlockBulk(true); }} style={styles.outlineBtn}><FiUpload size={15} /> Bulk Import</button>
             <button onClick={() => { setBlockForm({ phone: '', reason: '' }); setShowAddBlock(true); }} style={styles.primaryBtn}><FiPlus size={18} /> Add to Blocklist</button>
           </div>
@@ -181,14 +181,14 @@ const SmsContacts = () => {
       )}
 
       {(showAdd || editItem) && (
-        <div style={styles.modalOverlay} onClick={() => { setShowAdd(false); setEditItem(null); }}>
-          <div style={styles.modal} onClick={e => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => { setShowAdd(false); setEditItem(null); }}>
+          <div className="rp-modal" style={styles.modal} onClick={e => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>{editItem ? 'Edit Contact' : 'Add Contact'}</h3>
               <button onClick={() => { setShowAdd(false); setEditItem(null); }} style={{ background: '#f3f4f6', border: 'none', cursor: 'pointer', color: '#9ca3af', padding: 6, borderRadius: 8 }}><FiX size={18} /></button>
             </div>
             <div style={{ padding: '20px 24px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+              <div className="rp-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                 <div style={styles.field}><label style={styles.label}>Name</label><input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} style={styles.input} placeholder="Name" /></div>
                 <div style={styles.field}><label style={styles.label}>Phone *</label><input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} style={styles.input} placeholder="919876543210" disabled={!!editItem} /></div>
                 <div style={styles.field}><label style={styles.label}>Email</label><input value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} style={styles.input} placeholder="email@example.com" /></div>
@@ -208,8 +208,8 @@ const SmsContacts = () => {
       )}
 
       {showBulk && (
-        <div style={styles.modalOverlay} onClick={() => setShowBulk(false)}>
-          <div style={{ ...styles.modal, maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => setShowBulk(false)}>
+          <div className="rp-modal" style={{ ...styles.modal, maxWidth: 520 }} onClick={e => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Bulk Upload</h3>
               <button onClick={() => setShowBulk(false)} style={{ background: '#f3f4f6', border: 'none', cursor: 'pointer', color: '#9ca3af', padding: 6, borderRadius: 8 }}><FiX size={18} /></button>
@@ -236,7 +236,7 @@ const SmsContacts = () => {
 
       {tab === 'contacts' && (
         <>
-      <div style={styles.tableWrapper}>
+      <div className="rp-table-wrap" style={styles.tableWrapper}>
         <table style={styles.table}>
           <thead>
             <tr>
@@ -294,7 +294,7 @@ const SmsContacts = () => {
 
       {tab === 'blocklist' && (
         <>
-      <div style={styles.tableWrapper}>
+      <div className="rp-table-wrap" style={styles.tableWrapper}>
         <table style={styles.table}>
           <thead>
             <tr>
@@ -329,8 +329,8 @@ const SmsContacts = () => {
       )}
 
       {showAddBlock && (
-        <div style={styles.modalOverlay} onClick={() => setShowAddBlock(false)}>
-          <div style={{ ...styles.modal, maxWidth: 480 }} onClick={e => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => setShowAddBlock(false)}>
+          <div className="rp-modal" style={{ ...styles.modal, maxWidth: 480 }} onClick={e => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Add to Blocklist</h3>
               <button onClick={() => setShowAddBlock(false)} style={{ background: '#f3f4f6', border: 'none', cursor: 'pointer', color: '#9ca3af', padding: 6, borderRadius: 8 }}><FiX size={18} /></button>
@@ -350,8 +350,8 @@ const SmsContacts = () => {
       )}
 
       {showBlockBulk && (
-        <div style={styles.modalOverlay} onClick={() => setShowBlockBulk(false)}>
-          <div style={{ ...styles.modal, maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+        <div className="rp-modal-overlay" style={styles.modalOverlay} onClick={() => setShowBlockBulk(false)}>
+          <div className="rp-modal" style={{ ...styles.modal, maxWidth: 520 }} onClick={e => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#111827' }}>Bulk Import Blocklist</h3>
               <button onClick={() => setShowBlockBulk(false)} style={{ background: '#f3f4f6', border: 'none', cursor: 'pointer', color: '#9ca3af', padding: 6, borderRadius: 8 }}><FiX size={18} /></button>
@@ -391,7 +391,7 @@ const styles = {
   field: { marginBottom: 0 },
   label: { display: 'block', marginBottom: 6, fontWeight: 500, color: '#374151', fontSize: 15 },
   input: { width: '100%', padding: '10px 12px', border: '1px solid #e5e7eb', borderRadius: 10, fontSize: 16, outline: 'none', boxSizing: 'border-box', background: '#f9fafb' },
-  tableWrapper: { background: 'white', borderRadius: 14, overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.04)', border: '1px solid #e5e7eb' },
+  tableWrapper: { background: 'white', borderRadius: 14, overflow: 'auto', boxShadow: '0 1px 3px rgba(0,0,0,0.04)', border: '1px solid #e5e7eb' },
   table: { width: '100%', borderCollapse: 'collapse' },
   th: { textAlign: 'left', padding: '12px 16px', borderBottom: '2px solid #f3f4f6', fontSize: 13, fontWeight: 600, color: '#9ca3af', background: '#f9fafb', textTransform: 'uppercase', letterSpacing: 0.5 },
   td: { padding: '12px 16px', fontSize: 16 },
